@@ -1,0 +1,107 @@
+﻿part_id,feature,face,center_x_mm,center_y_mm,center_z_mm,length_axis,outward_face_normal,length_mm,width_mm,projection_or_depth_mm,profile_note
+P01,integral tenon,top edge,105.000,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P01,integral tenon,top edge,326.000,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P01,integral tenon,top edge,468.400,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P01,integral tenon,top edge,740.800,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P01,integral tenon,top edge,961.800,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P01,blind mortise,interior face,9.525,120.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,9.525,290.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,9.525,460.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,9.525,630.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,1057.275,120.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,1057.275,290.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,1057.275,460.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,blind mortise,interior face,1057.275,630.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P01,drafted base tab,bottom edge,155.000,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P01,drafted base tab,bottom edge,410.000,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P01,drafted base tab,bottom edge,656.800,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P01,drafted base tab,bottom edge,911.800,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P01,integral L screw tab,inside bottom edge,155.000,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P01,integral L screw tab,inside bottom edge,533.400,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P01,integral L screw tab,inside bottom edge,911.800,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P02,integral tenon,top edge,105.000,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P02,integral tenon,top edge,326.000,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P02,integral tenon,top edge,468.400,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P02,integral tenon,top edge,740.800,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P02,integral tenon,top edge,961.800,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P02,blind mortise,interior face,9.525,120.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,9.525,290.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,9.525,460.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,9.525,630.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,1057.275,120.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,1057.275,290.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,1057.275,460.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,blind mortise,interior face,1057.275,630.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P02,drafted base tab,bottom edge,155.000,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P02,drafted base tab,bottom edge,410.000,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P02,drafted base tab,bottom edge,656.800,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P02,drafted base tab,bottom edge,911.800,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P02,integral L screw tab,inside bottom edge,155.000,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P02,integral L screw tab,inside bottom edge,533.400,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P02,integral L screw tab,inside bottom edge,911.800,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P03,integral tenon,top edge,58.550,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P03,integral tenon,top edge,260.550,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P03,integral tenon,top edge,411.750,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P03,integral tenon,top edge,613.750,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,-0.000,120.000,9.525,Y,-X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,-0.000,290.000,9.525,Y,-X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,-0.000,460.000,9.525,Y,-X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,-0.000,630.000,9.525,Y,-X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,672.300,120.000,9.525,Y,+X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,672.300,290.000,9.525,Y,+X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,672.300,460.000,9.525,Y,+X,60.0,6.0,5.5,
+P03,integral tenon,vertical end edges,672.300,630.000,9.525,Y,+X,60.0,6.0,5.5,
+P03,drafted base tab,bottom edge,130.550,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P03,drafted base tab,bottom edge,336.150,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P03,drafted base tab,bottom edge,541.750,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P03,integral L screw tab,inside bottom edge,105.550,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P03,integral L screw tab,inside bottom edge,566.750,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P04,integral tenon,top edge,58.550,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P04,integral tenon,top edge,260.550,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P04,integral tenon,top edge,411.750,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P04,integral tenon,top edge,613.750,749.300,9.525,X,+Y,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,-0.000,120.000,9.525,Y,-X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,-0.000,290.000,9.525,Y,-X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,-0.000,460.000,9.525,Y,-X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,-0.000,630.000,9.525,Y,-X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,672.300,120.000,9.525,Y,+X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,672.300,290.000,9.525,Y,+X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,672.300,460.000,9.525,Y,+X,60.0,6.0,5.5,
+P04,integral tenon,vertical end edges,672.300,630.000,9.525,Y,+X,60.0,6.0,5.5,
+P04,drafted base tab,bottom edge,130.550,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P04,drafted base tab,bottom edge,336.150,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P04,drafted base tab,bottom edge,541.750,-0.000,9.525,X,-Y,64.0,10.5,8.0,Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10
+P04,integral L screw tab,inside bottom edge,105.550,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P04,integral L screw tab,inside bottom edge,566.750,-0.000,-0.000,X,-Z,46.0,,28.0,Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile
+P05,blind mortise,underside,105.000,9.525,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,326.000,9.525,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,468.400,9.525,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,740.800,9.525,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,961.800,9.525,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,961.800,701.675,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,740.800,701.675,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,598.400,701.675,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,326.000,701.675,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,105.000,701.675,-0.000,X,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,9.525,78.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,9.525,280.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,9.525,431.200,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,9.525,633.200,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,1057.275,78.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,1057.275,280.000,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,1057.275,431.200,-0.000,Y,-Z,61.0,6.5,6.0,
+P05,blind mortise,underside,1057.275,633.200,-0.000,Y,-Z,61.0,6.5,6.0,
+P06,drafted base socket,floor face,155.000,9.525,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,410.000,9.525,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,656.800,9.525,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,911.800,9.525,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,155.000,701.675,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,410.000,701.675,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,656.800,701.675,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,911.800,701.675,19.050,X,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,9.525,150.000,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,9.525,355.600,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,9.525,561.200,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,1057.275,150.000,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,1057.275,355.600,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side
+P06,drafted base socket,floor face,1057.275,561.200,19.050,Y,+Z,67.5,14.0,8.6,Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side

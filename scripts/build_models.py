@@ -1,10 +1,9 @@
-"""Export exact R03 bodies and nominal ISO/DIN fastener models for the browser."""
+"""Export the verified PP42 R06 assembly and assembly-animation instructions."""
 import argparse
 import json
-import sys
 from collections import Counter
-from math import cos, pi
 from pathlib import Path
+import sys
 
 import cadquery as cq
 
@@ -12,194 +11,125 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 
 
-def fastener_models():
-    def screw(diameter, head, height, key, countersunk=False):
-        radius = diameter / 2
-        if countersunk:
-            outline = [(0, -30), (radius - .35, -30), (radius, -29.65),
-                       (radius, -height), (head / 2, 0), (0, 0)]
-            top = 0
-        else:
-            outline = [(0, -30), (radius - .35, -30), (radius, -29.65), (radius, 0),
-                       (head / 2, 0), (head / 2, height * .25)]
-            top = height
-        profile = cq.Workplane("XZ").polyline(outline)
-        if not countersunk:
-            profile = profile.threePointArc((head * .41, height * .80), (head * .26, height)).lineTo(0, height)
-        screw_solid = profile.close().revolve(360, (0, 0), (0, 1)).val()
-        socket = cq.Workplane("XY", origin=(0, 0, top - (2.2 if diameter == 6 else 1.6))).polygon(
-            6, key / cos(pi / 6)).extrude(3).val()
-        return screw_solid.cut(socket).clean()
+REVISION = "R06"
+ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
+ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
+ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
+ISO_7093 = "https://marketplacemedia.witglobal.net/source/marketplace/stmedia/wuerth/documents/documents/std.lang.all/29208071.pdf"
+DIN_985 = "https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161.pdf"
 
-    def washer(outside):
-        return cq.Workplane("XY").circle(outside / 2).circle(3.2).extrude(1.6).val()
+# Mounting windows are measured along the timeline. 0–1 is the first action.
+PANEL_MOTION = {
+    "P01": ("Front panel", "Panels", (0, -245, 0), (.38, .96), "wall"),
+    "P02": ("Back panel", "Panels", (0, 245, 0), (.43, 1.0), "wall"),
+    "P03": ("Left panel", "Panels", (-250, 0, 0), (0, .38), "wall"),
+    "P04": ("Right panel", "Panels", (250, 0, 0), (.04, .42), "wall"),
+    "P05": ("Roof panel", "Panels", (0, 0, 320), (5.0, 5.21), "roof"),
+    "P06": ("Base panel", "Panels", (0, 0, -100), (1.0, 1.27), None),
+    "P07": ("Foot", "Feet", (0, 0, -210), (1.24, 1.58), None),
+    "P09": ("Handle cup", "Handle", (0, 0, 455), (4.0, 4.27), "cup"),
+    "P10": ("Oval grip", "Handle", (0, 0, 590), (4.24, 4.64), "cup"),
+    "P11": ("Handle backing ring", "Handle", (0, 0, -145), (5.50, 5.69), "roof"),
+}
 
-    def nut(cap):
-        body = cq.Workplane("XY").polygon(6, 10 / cos(pi / 6)).extrude(5 if cap else 6).val()
-        if cap:
-            dome = cq.Workplane("XZ").moveTo(0, 4.8).lineTo(4.75, 4.8).lineTo(4.75, 7.25).threePointArc(
-                (3.3588, 10.6088), (0, 12)).close().revolve(360, (0, 0), (0, 1)).val()
-            body = body.fuse(dome).clean()
-        return body.cut(cad.cylinder(0, 0, -.1, 6, 8.1)).clean()
-
-    return {
-        "m6-button": screw(6, 10.5, 3.3, 4),
-        "m5-button": screw(5, 9.5, 2.75, 3),
-        "m6-flat": screw(6, 13.44, 3.72, 4, countersunk=True),
-        "m6-wide": washer(18),
-        "m6-washer": washer(12),
-        "m6-cap": nut(True),
-        "m6-lock": nut(False),
-    }
-
-
-SPEC = {
-    "m6-button": ["M6 × 30 button screw", "ISO 7380-1 · M6 × 1.0 × 30 mm", "https://normtorial.com/dl/iso7380/m6x30/normtorial-iso7380-m6x30.step"],
-    "m5-button": ["M5 × 30 button screw", "ISO 7380-1 · M5 × 0.8 × 30 mm", "https://normtorial.com/dl/iso7380/m5x30/normtorial-iso7380-m5x30.step"],
-    "m6-flat": ["M6 × 30 countersunk screw", "ISO 10642 · M6 × 1.0 × 30 mm · 90°", "https://normtorial.com/dl/iso10642/m6x30/normtorial-iso10642-m6x30.step"],
-    "m6-wide": ["M6 wide washer", "ISO 7093-1 · Ø6.4 × Ø18 × 1.6 mm", "https://normtorial.com/dl/iso7093/m6/normtorial-iso7093-m6.step"],
-    "m6-washer": ["M6 plain washer", "ISO 7089 · Ø6.4 × Ø12 × 1.6 mm", "https://normtorial.com/dl/iso7089/m6/normtorial-iso7089-m6.step"],
-    "m6-cap": ["M6 cap nut", "DIN 1587 · 10 mm across flats · 12 mm high", "https://eshop.boellhoff.de/out/media/pdf/DIN_1587_Messing___en.pdf"],
-    "m6-lock": ["M6 low locknut", "DIN 985 · 10 mm across flats · 6 mm high", "https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161.pdf"],
+# Each purchased part uses the transform from the same R06 assembly that makes the STL.
+HARDWARE = {
+    "P12": ("M5 cross dowel", "E · Roof hardware", "M5 × 0.8 center thread · Ø8 × 12 mm",
+            "https://www.theinsertcompany.com/cross_dowels.php", (6.12, 6.99), 95, "wall", "insert"),
+    "P13": ("M5 button screw", "E · Roof hardware", "ISO 7380-1 · M5 × 0.8 × 25 mm",
+            ISO_7380, (8.29, 8.99), 150, "roof", "screw"),
+    "P14": ("M5 plain washer", "E · Roof hardware", "ISO 7089 · Ø5.3 × Ø10 × 1 mm",
+            ISO_7089, (8.05, 8.46), 68, "roof", None),
+    "P15": ("M5 countersunk screw", "F · L-tab hardware", "ISO 10642 · M5 × 0.8 × 30 mm",
+            ISO_10642, (3.12, 3.75), 130, None, "screw"),
+    "P16": ("M5 wide washer", "F · L-tab hardware", "ISO 7093-1 · Ø5.3 × Ø15 × 1 mm",
+            ISO_7093, (3.42, 3.85), 50, None, None),
+    "P17": ("M5 locknut", "F · L-tab hardware", "DIN 985 · M5 × 0.8 · 8 mm across flats",
+            DIN_985, (3.62, 4.0), 104, None, None),
+    "P18": ("M6 button screw", "B · Foot hardware", "ISO 7380-1 · M6 × 1.0 × 30 mm",
+            ISO_7380, (1.60, 1.97), 96, None, "screw"),
+    "P19": ("M6 wide washer", "B · Foot hardware", "ISO 7093-1 · Ø6.4 × Ø18 × 1.6 mm",
+            ISO_7093, (1.48, 1.78), 43, None, None),
+    "P20": ("M6 plain washer", "B · Foot hardware", "ISO 7089 · Ø6.4 × Ø12 × 1.6 mm",
+            ISO_7089, (1.55, 1.81), 56, None, None),
+    "P21": ("M6 locknut", "B · Foot hardware", "DIN 985 · M6 × 1.0 · 10 mm across flats",
+            DIN_985, (1.70, 2.0), 114, None, None),
+    "P22": ("M6 countersunk screw", "C · Flange hardware", "ISO 10642 · M6 × 1.0 × 30 mm",
+            ISO_10642, (5.67, 5.95), 165, "roof", "screw"),
+    "P23": ("M6 domed cap nut", "C · Flange hardware", "DIN 1587 · M6 × 1.0 · 10 mm across flats",
+            "https://eshop.boellhoff.de/out/media/pdf/DIN_1587_Messing___en.pdf",
+            (5.78, 6.0), 98, "roof", None),
+    "P24": ("M5 button screw", "D · Grip hardware", "ISO 7380-1 · M5 × 0.8 × 30 mm",
+            ISO_7380, (4.63, 5.0), 126, "cup", "screw"),
 }
 
 
+def wall_station(number):
+    if number <= 3:
+        return f"Front {number}"
+    if number <= 6:
+        return f"Back {number - 3}"
+    if number <= 8:
+        return f"Left {number - 6}"
+    return f"Right {number - 8}"
+
+
+def component_record(item):
+    key = item.part.number
+    suffix = item.name.removeprefix(item.part.key).strip("_")
+    number = int(suffix.split("_")[-1]) if suffix else 0
+    transform = item.location.wrapped.Transformation()
+    origin = [transform.Value(i, 4) for i in (1, 2, 3)]
+    x_axis = [transform.Value(i, 1) for i in (1, 2, 3)]
+    z_axis = [transform.Value(i, 3) for i in (1, 2, 3)]
+    record = dict(id=item.name, key=key, p=origin, x=x_axis, z=z_axis, hardware=item.part.hardware)
+    if not item.part.hardware:
+        label, group, spread, window, track = PANEL_MOTION[key]
+        approach = spread
+        if key == "P07":
+            label = f"Foot {number}"
+            spread = ((origin[0] - cad.WIDTH / 2) * .18, (origin[1] - cad.DEPTH / 2) * .2, -210)
+            approach = (0, 0, -145)
+        if key in ("P09", "P10"):
+            approach = (0, 0, 130 if key == "P09" else 176)
+        if key == "P05":
+            approach = (0, 0, 150)
+        return record | dict(label=label, spread=spread, approach=approach, window=window, group=group, track=track)
+
+    name, group, spec, source, window, distance, track, route = HARDWARE[key]
+    if key == "P20" and suffix.startswith("Handle"):
+        group, window, distance, track = "C · Flange hardware", (5.63, 5.86), 54, "roof"
+    if group.startswith(("E", "F")):
+        station = wall_station(number)
+    elif group.startswith("B"):
+        station = f"Foot {(number + 1) // 2}, {'left' if number % 2 else 'right'}"
+    elif group.startswith("C"):
+        station = f"Flange corner {number}"
+    else:
+        station = f"Grip post {number}"
+    axis = [-a for a in x_axis] if route == "insert" else z_axis
+    approach = [axis_value * distance for axis_value in axis]
+    return record | dict(label=f"{station} · {name}", group=group, spec=spec, source=source,
+                         spread=approach, approach=approach, window=window, track=track, route=route,
+                         routeAxis=axis if route else None)
+
+
 def build(destination):
+    destination = destination / REVISION.lower()
     destination.mkdir(parents=True, exist_ok=True)
     parts = cad.make_parts()
-    components = cad.assemble(parts)
-    hardware = fastener_models()
-    assert all(shape.isValid() and len(shape.Solids()) == 1 for shape in hardware.values())
-    for key, expected in {
-        "m6-button": (10.5, 10.5, 33.3), "m5-button": (9.5, 9.5, 32.75),
-        "m6-flat": (13.44, 13.44, 30), "m6-wide": (18, 18, 1.6), "m6-washer": (12, 12, 1.6),
-    }.items():
-        box = hardware[key].BoundingBox()
-        assert all(abs(a - b) < 1e-4 for a, b in zip(expected, (box.xlen, box.ylen, box.zlen)))
-
-    def export(key, shape, color):
-        cq.Assembly(shape, name=key, color=cq.Color(color)).export(
-            str(destination / f"{key}.glb"), "GLB", tolerance=.12, angularTolerance=.34)
+    installed = cad.assemble(parts)
+    records = [component_record(item) for item in installed]
+    assert len(installed) == len({entry["id"] for entry in records}) == 137
+    assert all(part.shape.isValid() for part in parts)
+    assert sum(not part.part.hardware for part in installed) == 15
+    assert Counter(record["route"] for record in records if record.get("route")) == {"screw": 38, "insert": 10}
     for part in parts:
-        export(part.number, part.shape, part.color)
-    for key, shape in hardware.items():
-        export(key, shape, "#879298" if "screw" in SPEC[key][0] else "#777F86")
-
-    records = []
-    origin = (cad.WIDTH / 2, cad.DEPTH / 2)
-    roof_bottom = cad.ROOF_Z - cad.BOARD
-    counts = Counter()
-
-    def add(label, key, p, *, x=None, z=None, spread, window, group, track=None, **extra):
-        counts[key] += 1
-        records.append({
-            "id": f"{key}-{counts[key]}", "key": key, "label": label, "p": p,
-            "x": x, "z": z, "spread": spread, "window": window, "group": group,
-            "track": track, **extra,
-        })
-
-    wall_setup = {
-        "P01": ("Front panel", (0, -245, 0), (2.46, 2.97)),
-        "P02": ("Back panel", (0, 245, 0), (2.48, 2.99)),
-        "P03": ("Left panel", (-270, 0, 0), (2, 2.47)),
-        "P04": ("Right panel", (270, 0, 0), (2, 2.47)),
-    }
-    for item in components:
-        key = item.part.number
-        m = item.location.wrapped.Transformation()
-        p = tuple(m.Value(i, 4) for i in range(1, 4))
-        axes = dict(x=tuple(m.Value(i, 1) for i in range(1, 4)), z=tuple(m.Value(i, 3) for i in range(1, 4)))
-        if key in wall_setup:
-            label, spread, window = wall_setup[key]
-            add(label, key, p, **axes, spread=spread, window=window, group="Panels", track="wall")
-        elif key == "P05":
-            add("Roof panel", key, p, **axes, spread=(0, 0, 320), window=(5, 5.26), group="Panels", track="roof")
-        elif key == "P06":
-            add("Base panel", key, p, **axes, spread=(0, 0, -110), window=(0, .35), group="Panels")
-        elif key == "P07":
-            sx = (p[0] - origin[0]) * .16
-            sy = (p[1] - origin[1]) * .20
-            add(f"Foot {counts[key] + 1}", key, p, **axes, spread=(sx, sy, -205), window=(.19, .62), group="Feet")
-        elif key == "P08":
-            side = item.name.split("_")[4]
-            add(f"{side} floor bracket {item.name.split('_')[-1]}", key, p, **axes,
-                spread=(0, 0, 125), window=(1, 1.47), group="Floor brackets")
-        else:
-            label, spread, window = {
-                "P09": ("Handle cup", (0, 0, 460), (4, 4.28)),
-                "P10": ("Oval hand grip", (0, 0, 620), (4.20, 4.62)),
-                "P11": ("Handle backing ring", (0, 0, -95), (5.32, 5.67)),
-            }[key]
-            add(label, key, p, **axes, spread=spread, window=window, group="Handle",
-                track="roof" if key == "P11" else "cup")
-
-    def model(key, where, point, out, span, length, group, track=None, spread_base=(0, 0, 0), show_route=False):
-        spread = tuple(length * a + b for a, b in zip(out, spread_base))
-        name, spec, source = SPEC[key]
-        add(f"{where} · {name}", key, point, z=out, spread=spread, window=span,
-            group=group, track=track, spec=spec, source=source, route=show_route)
-
-    def translated(p, axis, d):
-        return tuple(a + d * b for a, b in zip(p, axis))
-
-    up, down = (0, 0, 1), (0, 0, -1)
-    wide_foot, _, _ = cad.cabinet_patterns()
-    for number, (x, y) in enumerate(wide_foot, 1):
-        stem = f"Floor angle {number}, base"
-        point = (x, y, cad.FOOT_HEIGHT)
-        group = "A · Base angle hardware"
-        model("m6-wide", stem, point, down, (1.48, 1.85), 31, group)
-        model("m6-button", stem, translated(point, down, 1.6), down, (1.61, 1.99), 92, group, show_route=True)
-        model("m6-cap", stem, (x, y, cad.WALL_Z + cad.ANGLE_T), up, (1.65, 2), 66, group)
-
-    walls = [
-        ("Front", cad.WIDE_STATIONS, -1, "y"),
-        ("Back", cad.WIDE_STATIONS, 1, "y"),
-        ("Left", cad.DEPTH_STATIONS, -1, "x"),
-        ("Right", cad.DEPTH_STATIONS, 1, "x"),
-    ]
-    for side, stations, sign, axis in walls:
-        width = cad.DEPTH if axis == "y" else cad.WIDTH
-        o = (0, sign, 0) if axis == "y" else (sign, 0, 0)
-        for n, s in enumerate(stations, 1):
-            edge = width if sign > 0 else 0
-            p = (s, edge, cad.WALL_Z + cad.ANGLE_OFFSET) if axis == "y" else (edge, s, cad.WALL_Z + cad.ANGLE_OFFSET)
-            stem = f"{side} wall {n}"
-            group = "A · Wall bracket hardware"
-            model("m6-wide", stem, p, o, (3.52, 3.86), 42, group)
-            model("m6-button", stem, translated(p, o, 1.6), o, (3.65, 4), 112, group, show_route=True)
-            model("m6-cap", stem, translated(p, o, -cad.BOARD - cad.ANGLE_T),
-                  tuple(-a for a in o), (3.72, 4), 71, group)
-
-    for n, (x, y) in enumerate(cad.FOOT_PLACES, 1):
-        for letter, dx in zip(("left", "right"), cad.FOOT_M6_DX):
-            stem = f"Foot {n}, {letter}"
-            group = "B · Foot hardware"
-            above = (x + dx, y, cad.WALL_Z - cad.FLOOR_CB_DEPTH)
-            below = (x + dx, y, cad.FOOT_CB_DEPTH)
-            model("m6-wide", stem, above, up, (.59, .82), 28, group)
-            model("m6-button", stem, translated(above, up, 1.6), up, (.67, 1), 95, group, show_route=True)
-            model("m6-washer", stem, below, down, (.57, .87), 40, group)
-            model("m6-lock", stem, translated(below, down, 1.6), down, (.67, 1), 92, group)
-
-    cup_base = cad.ROOF_Z - cad.ROOF_POCKET_DEPTH + cad.FLANGE_T - cad.CUP_H
-    for n, (x, y) in enumerate(cad.shifted(cad.HANDLE_M5, origin), 1):
-        model("m5-button", f"Grip post {n}", (x, y, cup_base + cad.GRIP_M5_CB_DEPTH),
-              down, (4.63, 5), 123, "D · Grip hardware", "cup", show_route=True)
-    roof_seat = cad.ROOF_Z - .33
-    for n, (x, y) in enumerate(cad.shifted(cad.HANDLE_M6, origin), 1):
-        stem = f"Flange hole {n}"
-        group = "C · Handle flange hardware"
-        below = (x, y, roof_bottom - cad.RING_T)
-        model("m6-flat", stem, (x, y, roof_seat), up, (5.63, 6), 165, group, "roof", show_route=True)
-        model("m6-washer", stem, below, down, (5.65, 5.89), 51, group, "roof")
-        model("m6-cap", stem, translated(below, down, 1.6), down, (5.73, 6), 89, group, "roof")
-
-    assert len(components) == 25 and len(records) == 147
-    assert sum(r.get("route", False) for r in records) == 38
-    manifest = {"size": [cad.WIDTH, cad.DEPTH, cad.ROOF_Z], "parts": records}
-    (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False))
-    print(f"{len(components)} CAD parts, {len(records) - len(components)} hardware pieces, {len(parts) + len(hardware)} shared meshes")
+        cq.Assembly(part.shape, name=part.number, color=cq.Color(part.color)).export(
+            str(destination / f"{part.number}.glb"), "GLB", tolerance=.12, angularTolerance=.34)
+    manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, cad.ROOF_Z], parts=records)
+    (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"{REVISION}: 15 fabricated components, 122 hardware pieces, {len(parts)} shared meshes")
 
 
 if __name__ == "__main__":

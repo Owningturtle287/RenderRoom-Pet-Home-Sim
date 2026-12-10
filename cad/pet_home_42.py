@@ -1,10 +1,10 @@
-"""PP-42 R03. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
+"""PP-42 R06. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
 
 python pet_home_42.py output_directory
 
 All geometry, assemblies, drill coordinates and exported mesh coordinates use mm.
-Commercial fasteners are specified in the shop guide. M5 blind tap holes are
-represented at the tap-drill diameter in the solid and mesh files.
+Commercial fasteners are specified in the shop guide and modeled with simplified
+thread envelopes in the assembled STL. Individual meshes and STEP contain the fabricated pieces.
 """
 
 import argparse
@@ -37,8 +37,6 @@ DOOR_W, DOOR_H, DOOR_R = (dimension * INCH for dimension in (34, 23, 2.8))
 VENT_W, VENT_H, VENT_R = (dimension * INCH for dimension in (14, 20, 2.5))
 VENT_LEDGE, VENT_REBATE_DEPTH = 8.0, 4.0
 
-ANGLE_LEG, ANGLE_T, ANGLE_LENGTH = 38.1, 3.175, 64.0
-ANGLE_OFFSET, ANGLE_ROOT_R = 21.0, 2.0
 PVC_M6, METAL_M6, METAL_M5 = 7.0, 6.6, 5.5
 WALL_H = BODY_HEIGHT - 2 * BOARD
 SIDE_D = DEPTH - 2 * (BOARD + SEAM)
@@ -47,14 +45,42 @@ ROOF_Z = FOOT_HEIGHT + BODY_HEIGHT
 ROOF_CENTER = (WIDTH / 2, DEPTH / 2)
 
 # Station values refer to the assembled exterior, measured from left/front/bottom.
-WIDE_STATIONS = (155.0, WIDTH / 2, WIDTH - 155.0)
-DEPTH_STATIONS = (165.0, DEPTH - 165.0)
 CORNER_TENON_STATIONS = (120.0, 290.0, 460.0, 630.0)
-WIDE_TENON_STATIONS = (120.0, 326.0, WIDTH / 2, WIDTH - 326.0, WIDTH - 120.0)
-DEPTH_TENON_STATIONS = (140.0, 280.0, DEPTH - 280.0, DEPTH - 140.0)
+WIDE_TENON_STATIONS = (105.0, 326.0, WIDTH / 2 - 65.0, WIDTH - 326.0, WIDTH - 105.0)
+DEPTH_TENON_STATIONS = (78.0, 280.0, DEPTH - 280.0, DEPTH - 78.0)
 SIDE_TENON_STATIONS = tuple(y - BOARD - SEAM for y in DEPTH_TENON_STATIONS)
 TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION = 60.0, 6.0, 5.5
 MORTISE_LENGTH, MORTISE_WIDTH, MORTISE_DEPTH = 61.0, 6.5, 6.0
+BASE_WIDE_STATIONS = (155.0, 410.0, WIDTH - 410.0, WIDTH - 155.0)
+BASE_DEPTH_STATIONS = (150.0, DEPTH / 2, DEPTH - 150.0)
+BASE_SIDE_STATIONS = tuple(v - BOARD - SEAM for v in BASE_DEPTH_STATIONS)
+BASE_TAB_LENGTH, BASE_TAB_WIDTH, BASE_TAB_PROJECTION = 64.0, 10.50, 8.0
+BASE_TAB_DRAFT, BASE_TAB_ROOT_R = 0.425, 1.25  # width reduction per mm, full width
+BASE_SLOT_DEPTH, BASE_SLOT_CLEARANCE = 8.60, 0.35  # clearance per side
+
+L_WIDE_STATIONS = (155.0, WIDTH / 2, WIDTH - 155.0)
+L_DEPTH_STATIONS = (125.0, DEPTH - 125.0)
+L_SIDE_STATIONS = tuple(v - BOARD - SEAM for v in L_DEPTH_STATIONS)
+L_TAB_WIDTH, L_TAB_REACH, L_TAB_SEAT_H = 46.0, 28.0, 8.0
+L_TAB_SCREW_OFFSET, L_TAB_LIP_R, L_TAB_ROOT_R = 16.0, .80, 1.5
+L_TAB_CROWN_NEAR, L_TAB_CROWN_FAR = 9.0, 23.0
+L_TAB_BLEND_INSET, L_TAB_HEEL_H, L_TAB_TOE_H = 5.0, 18.0, 2.0
+L_HEAD_COUNTERBORE_D, L_HEAD_RECESS = 12.0, .4
+L_HEAD_SEAT_D, L_HEAD_D, L_SCREW_LENGTH = 11.30, 11.20, 30.0
+L_UNDERSIDE_BORE_D, L_UNDERSIDE_BORE_DEPTH = 18.50, 4.50
+L_WASHER_OD, L_WASHER_ID, L_WASHER_T = 15.0, 5.3, 1.0
+L_NUT_AF, L_NUT_H = 8.0, 5.0
+
+ROOF_WIDE_SCREWS = L_WIDE_STATIONS
+ROOF_SIDE_SCREWS = L_SIDE_STATIONS
+ROOF_FROM_EDGE = 10.75
+ROOF_SCREW_LENGTH, ROOF_SCREW_D = 25.0, 5.0
+ROOF_HEAD_D, ROOF_HEAD_H = 9.50, 2.75
+ROOF_CB_D, ROOF_CB_DEPTH = 11.50, 13.25
+ROOF_WASHER_OD, ROOF_WASHER_ID, ROOF_WASHER_T = 10.00, 5.30, 1.0
+INSERT_OD, INSERT_LENGTH, INSERT_BORE_D, INSERT_PORT_DEPTH = 8.0, 12.0, 8.20, 14.55
+INSERT_EDGE_DEPTH, INSERT_PASSAGE_DEPTH = 14.50, 21.0
+INSERT_CENTER_Z = BOARD - ROOF_FROM_EDGE  # panel local Z is measured outward from the inside face
 
 FOOT_W, FOOT_D, FOOT_R = 76.2, 57.15, 9.5
 FOOT_M6_DX = (-19.05, 19.05)
@@ -73,7 +99,12 @@ ROUTER_FIT = 0.50  # radial clearance per side, with the cutter compensated in C
 ROOF_POCKET_DEPTH = 5.30
 RING_W, RING_D, RING_R, RING_T = 318.0, 258.0, 28.0, 3.175
 RING_FIT = 1.0
-HANDLE_M6 = tuple((x, y) for x in (-130.0, 130.0) for y in (-68.0, 68.0))
+# The cup-opening corner centers are (98, 68). A 26 mm step along
+# each coordinate puts the holes on the shared rounded-corner diagonal.
+HANDLE_CORNER_X = CUP_W / 2 - CUP_R + 26.0
+HANDLE_CORNER_Y = CUP_D / 2 - CUP_R + 26.0
+HANDLE_M6 = tuple((x, y) for x in (-HANDLE_CORNER_X, HANDLE_CORNER_X)
+                 for y in (-HANDLE_CORNER_Y, HANDLE_CORNER_Y))
 HANDLE_M5 = ((-84.0, 0.0), (84.0, 0.0))
 HANDLE_CS_D = 13.5
 POST_D, POST_SEAT_Z = 24.0, 57.0
@@ -94,6 +125,7 @@ class Part:
     title: str
     shape: cq.Shape
     color: str
+    hardware: bool = False
 
     @property
     def key(self):
@@ -197,14 +229,17 @@ def profiled_shell_blanks():
     return wide, side, roof
 
 
-def cabinet_patterns():
-    horizontal = [(x, y) for x in WIDE_STATIONS
-                  for y in (BOARD + ANGLE_OFFSET, DEPTH - BOARD - ANGLE_OFFSET)]
-    horizontal += [(x, y) for x in (BOARD + ANGLE_OFFSET, WIDTH - BOARD - ANGLE_OFFSET)
-                   for y in DEPTH_STATIONS]
-    broad = [(x, ANGLE_OFFSET) for x in WIDE_STATIONS]
-    side = [(u - BOARD - SEAM, ANGLE_OFFSET) for u in DEPTH_STATIONS]
-    return horizontal, broad, side
+def roof_screw_centers():
+    return [(x, y) for y in (ROOF_FROM_EDGE, DEPTH - ROOF_FROM_EDGE) for x in ROOF_WIDE_SCREWS] + [
+        (x, y) for x in (ROOF_FROM_EDGE, WIDTH - ROOF_FROM_EDGE) for y in L_DEPTH_STATIONS
+    ]
+
+
+def floor_screw_centers():
+    inset = BOARD + L_TAB_SCREW_OFFSET
+    return [(x, y) for y in (inset, DEPTH - inset) for x in L_WIDE_STATIONS] + [
+        (x, y) for x in (inset, WIDTH - inset) for y in L_DEPTH_STATIONS
+    ]
 
 
 def top_tenon_frames(stations):
@@ -222,8 +257,9 @@ def corner_mortise_frames():
 
 
 def roof_mortise_frames():
-    wide = [placement((x, y, 0)) for y in (BOARD / 2, DEPTH - BOARD / 2)
-            for x in WIDE_TENON_STATIONS]
+    wide = [placement((x, BOARD / 2, 0)) for x in WIDE_TENON_STATIONS]
+    # The back wall uses the same local tab stations, mirrored in assembly X.
+    wide.extend(placement((WIDTH - x, DEPTH - BOARD / 2, 0)) for x in WIDE_TENON_STATIONS)
     sides = [placement((x, y, 0), (0, 1, 0)) for x in (BOARD / 2, WIDTH - BOARD / 2)
              for y in DEPTH_TENON_STATIONS]
     return wide + sides
@@ -240,20 +276,178 @@ def add_tenons(panel, frames):
     return panel.fuse(*tabs).clean()
 
 
+def base_tab_frames(stations):
+    return [placement((u, 0, BOARD / 2), (1, 0, 0), (0, -1, 0)) for u in stations]
+
+
+def base_socket_frames():
+    wide = [placement((x, y, BOARD), (1, 0, 0), (0, 0, -1))
+            for y in (BOARD / 2, DEPTH - BOARD / 2) for x in BASE_WIDE_STATIONS]
+    side = [placement((x, y, BOARD), (0, 1, 0), (0, 0, -1))
+            for x in (BOARD / 2, WIDTH - BOARD / 2) for y in BASE_DEPTH_STATIONS]
+    return wide + side
+
+
+def tapered_capsule(sections):
+    wires = [cq.Workplane("XY", origin=(0, 0, depth)).slot2D(length, width).val()
+             for depth, length, width in sections]
+    return cq.Solid.makeLoft(wires, ruled=True)
+
+
+def add_base_tabs(panel, stations):
+    extension = BASE_TAB_PROJECTION * BASE_TAB_DRAFT
+    # A small overlap fuses the tab into the wall before adding its concave root round.
+    tab = tapered_capsule([(-0.40, BASE_TAB_LENGTH + .4 * BASE_TAB_DRAFT,
+                            BASE_TAB_WIDTH + .4 * BASE_TAB_DRAFT),
+                           (BASE_TAB_PROJECTION, BASE_TAB_LENGTH - extension, BASE_TAB_WIDTH - extension)])
+    wall = panel.fuse(*(tab.moved(frame) for frame in base_tab_frames(stations))).clean()
+    heel_edges = []
+    for edge in wall.Edges():
+        bounds = edge.BoundingBox()
+        if (on_plane(bounds, "y", 0)
+                and abs(bounds.zmin - BOARD / 2) <= BASE_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE
+                and abs(bounds.zmax - BOARD / 2) <= BASE_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE):
+            heel_edges.append(edge)
+    assert len(heel_edges) == 4 * len(stations)
+    return wall.fillet(BASE_TAB_ROOT_R, heel_edges)
+
+
+def base_socket():
+    sections = []
+    # The flared mouth clears the root blend. The smaller socket carries the
+    # regular bond clearance at the drafted flanks and a glue space at the bottom.
+    clearance = 2 * BASE_SLOT_CLEARANCE
+    mouth = clearance + 2.80
+    for depth, extra in ((-.4, mouth), (0, mouth), (1.65, clearance), (BASE_SLOT_DEPTH, clearance)):
+        change = -max(0, depth) * BASE_TAB_DRAFT + extra
+        sections.append((depth, BASE_TAB_LENGTH + change, BASE_TAB_WIDTH + change))
+    return tapered_capsule(sections)
+
+
+def floor_l_tab_frames(stations):
+    return [placement((u, 0, 0), (1, 0, 0), (0, 1, 0)) for u in stations]
+
+
+def l_tab_profile():
+    reach = L_TAB_REACH
+    heel = -L_TAB_BLEND_INSET
+    shape = cq.Workplane("YZ").polyline([
+        (heel, 0), (reach, 0), (reach, L_TAB_TOE_H), (L_TAB_CROWN_FAR, L_TAB_SEAT_H),
+        (L_TAB_CROWN_NEAR, L_TAB_SEAT_H), (heel, L_TAB_HEEL_H),
+    ]).close().extrude(L_TAB_WIDTH / 2, both=True).val()
+    outline = rounded_box(L_TAB_WIDTH, reach - heel, 7.0, -.5, L_TAB_HEEL_H + 1,
+                          (0, (reach + heel) / 2))
+    trimmed = shape.intersect(outline).clean()
+    rim = [edge for edge in trimmed.Edges() if edge.BoundingBox().zmin > 1.0
+           and edge.BoundingBox().ymax > heel + GEOMETRY_TOLERANCE]
+    return trimmed.fillet(L_TAB_LIP_R, rim)
+
+
+def add_integral_l_tabs(panel, stations):
+    profile = l_tab_profile()
+    y = L_TAB_SCREW_OFFSET
+    seat = L_TAB_SEAT_H - L_HEAD_RECESS
+    cone_depth = (L_HEAD_SEAT_D - METAL_M5) / 2
+    drill = cylinder(0, y, -1, METAL_M5, L_TAB_SEAT_H + 2)
+    mouth = cylinder(0, y, seat, L_HEAD_COUNTERBORE_D, L_TAB_SEAT_H + 1 - seat)
+    cone = cq.Solid.makeCone(METAL_M5 / 2, L_HEAD_SEAT_D / 2, cone_depth, (0, y, seat - cone_depth))
+    profile = profile.cut(drill, mouth, cone)
+    frames = floor_l_tab_frames(stations)
+    result = panel.fuse(*(profile.moved(frame) for frame in frames)).clean()
+    # Blend into the interior wall face. The planar bearing faces sit on the base.
+    heels = []
+    for edge in result.Edges():
+        bounds = edge.BoundingBox()
+        if (on_plane(bounds, "z", 0) and bounds.ymin > 11
+                and any(bounds.xmin > u - L_TAB_WIDTH / 2 - GEOMETRY_TOLERANCE
+                        and bounds.xmax < u + L_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE for u in stations)):
+            heels.append(edge)
+    assert heels
+    return result.fillet(L_TAB_ROOT_R, heels)
+
+
+def insert_ports(panel, stations):
+    holes = []
+    for x in stations:
+        holes.append(cylinder(x, WALL_H - INSERT_EDGE_DEPTH, -.5, INSERT_BORE_D,
+                              INSERT_PORT_DEPTH + .5))
+        holes.append(cylinder(x, WALL_H + .5, INSERT_CENTER_Z, METAL_M5,
+                              INSERT_PASSAGE_DEPTH + .5, (0, -1, 0)))
+    return panel.cut(*holes)
+
+
+def roof_hardware():
+    barrel = cq.Solid.makeCylinder(INSERT_OD / 2, INSERT_LENGTH, (-INSERT_LENGTH / 2, 0, 0), (1, 0, 0))
+    slot = cq.Workplane("XY").box(1.5, 1.25, INSERT_OD + 1).translate((-INSERT_LENGTH / 2, 0, 0)).val()
+    barrel = barrel.cut(cylinder(0, 0, -INSERT_OD, ROOF_SCREW_D, 2 * INSERT_OD), slot).clean()
+    return (barrel, button_screw(ROOF_SCREW_D, ROOF_SCREW_LENGTH, ROOF_HEAD_D, ROOF_HEAD_H, 3, 1.56),
+            plain_washer(ROOF_WASHER_OD, ROOF_WASHER_ID, ROOF_WASHER_T))
+
+
+def hex_socket(flats, lower_z, depth):
+    return cq.Workplane("XY", origin=(0, 0, lower_z)).polygon(
+        6, flats / np.cos(np.pi / 6)).extrude(depth).val()
+
+
+def plain_washer(outside, inside, thickness):
+    return cq.Workplane("XY").circle(outside / 2).circle(inside / 2).extrude(thickness).val()
+
+
+def button_screw(diameter, length, head_d, head_h, flats, drive_depth, tap_engagement=0):
+    radius = diameter / 2
+    # The grip has its real tap-drill modeled. Use the matching minor-diameter
+    # envelope on the engaged length to show a seated screw without clashing solids.
+    end_radius = GRIP_TAP_DRILL_D / 2 if tap_engagement else radius
+    outline = [(0, -length), (end_radius - .35, -length), (end_radius, -length + .35)]
+    if tap_engagement:
+        outline.extend([(end_radius, -length + tap_engagement), (radius, -length + tap_engagement)])
+    outline.extend([(radius, 0), (head_d / 2, 0), (head_d / 2, head_h * .60 / 2.75)])
+    profile = cq.Workplane("XZ").polyline(outline)
+    head = profile.threePointArc((head_d * 3.85 / 9.5, head_h * 2.15 / 2.75),
+                                (head_d * 2.47 / 9.5, head_h)).lineTo(0, head_h)
+    screw = head.close().revolve(360, (0, 0), (0, 1)).val()
+    return screw.cut(hex_socket(flats, head_h - drive_depth, drive_depth + .5)).clean()
+
+
+def countersunk_screw(diameter, length, head_d, flats, drive_depth):
+    r = diameter / 2
+    cone_height = head_d / 2 - r
+    profile = cq.Workplane("XZ").polyline([
+        (0, -length), (r - .35, -length), (r, -length + .35),
+        (r, -cone_height), (head_d / 2, 0), (0, 0),
+    ]).close()
+    screw = profile.revolve(360, (0, 0), (0, 1)).val()
+    return screw.cut(hex_socket(flats, -drive_depth, drive_depth + .5)).clean()
+
+
+def low_locknut(diameter, flats, height, collar_height):
+    hex_height = height - collar_height
+    cap = cq.Solid.makeCylinder(flats / 2 - .1, collar_height, (0, 0, hex_height))
+    nut = hex_socket(flats, 0, hex_height)
+    return nut.fuse(cap).clean().cut(cylinder(0, 0, -1, diameter, height + 2))
+
+
+def handle_cap_nut():
+    dome = cq.Workplane("XZ").moveTo(0, 4.8).lineTo(4.75, 4.8).lineTo(4.75, 7.25).threePointArc(
+        (3.3588, 10.6088), (0, 12)).close().revolve(360, (0, 0), (0, 1)).val()
+    return hex_socket(10, 0, 5).fuse(dome).clean().cut(cylinder(0, 0, -1, 6, 9.0))
+
+
 def make_parts():
-    horizontal, broad, side = cabinet_patterns()
     wide_blank, side_blank, roof_blank = profiled_shell_blanks()
     front_center = (WIDTH / 2, WALL_H / 2)
     front = wide_blank.cut(rounded_box(DOOR_W, DOOR_H, DOOR_R, -1, BOARD + 1, front_center))
     front = round_opening(front, front_center, DOOR_W, DOOR_H, BOARD, ENTRY_LIP_R)
     front = round_opening(front, front_center, DOOR_W, DOOR_H, 0, ENTRY_LIP_R)
-    front = cut_vertical(front, broad, PVC_M6, -1, BOARD + 1)
-    rear = cut_vertical(wide_blank, broad, PVC_M6, -1, BOARD + 1)
     upright_mortises = slot_profiles(corner_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
                                     -MORTISE_DEPTH, 0.5)
     wide_tabs = top_tenon_frames(WIDE_TENON_STATIONS)
     front = add_tenons(front.cut(*upright_mortises), wide_tabs)
-    rear = add_tenons(rear.cut(*upright_mortises), wide_tabs)
+    rear = add_tenons(wide_blank.cut(*upright_mortises), wide_tabs)
+    front = add_base_tabs(insert_ports(front, ROOF_WIDE_SCREWS), BASE_WIDE_STATIONS)
+    rear = add_base_tabs(insert_ports(rear, ROOF_WIDE_SCREWS), BASE_WIDE_STATIONS)
+    front = add_integral_l_tabs(front, L_WIDE_STATIONS)
+    rear = add_integral_l_tabs(rear, L_WIDE_STATIONS)
 
     side_center = (SIDE_D / 2, WALL_H / 2)
     rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
@@ -264,8 +458,9 @@ def make_parts():
     flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, 0, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
-    flank = cut_vertical(flank, side, PVC_M6, -1, BOARD + 1)
     flank = add_tenons(flank, top_tenon_frames(SIDE_TENON_STATIONS) + corner_tenon_frames())
+    flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
+    flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
 
     roof_opening = rounded_box(CUP_W + 2 * ROUTER_FIT, CUP_D + 2 * ROUTER_FIT,
                               CUP_R + ROUTER_FIT, -1, BOARD + 1, ROOF_CENTER)
@@ -277,31 +472,24 @@ def make_parts():
     top = cut_vertical(top, shifted(HANDLE_M6, ROOF_CENTER), PVC_M6, -1, BOARD + 1)
     top = top.cut(*slot_profiles(roof_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
                                  -0.5, MORTISE_DEPTH))
+    top = cut_vertical(top, roof_screw_centers(), METAL_M5, -1, BOARD + 1)
+    top = cut_vertical(top, roof_screw_centers(), ROOF_CB_D, BOARD - ROOF_CB_DEPTH, BOARD + 1)
 
     feet_holes = [(x + dx, y) for x, y in FOOT_PLACES for dx in FOOT_M6_DX]
     base_blank = rounded_box(WIDTH, DEPTH, SHELL_R, 0, BOARD, ROOF_CENTER)
     bottom = cq.Workplane(obj=base_blank).edges("<Z").fillet(BASE_UNDER_R).val()
-    bottom = cut_vertical(bottom, horizontal + feet_holes, PVC_M6, -1, BOARD + 1)
+    bottom = cut_vertical(bottom, feet_holes, PVC_M6, -1, BOARD + 1)
     bottom = cut_vertical(bottom, feet_holes, FLOOR_CB_D, BOARD - FLOOR_CB_DEPTH, BOARD + 1)
+    socket = base_socket()
+    bottom = bottom.cut(*(socket.moved(frame) for frame in base_socket_frames()))
+    bottom = cut_vertical(bottom, floor_screw_centers(), METAL_M5, -1, BOARD + 1)
+    bottom = cut_vertical(bottom, floor_screw_centers(), L_UNDERSIDE_BORE_D, -1, L_UNDERSIDE_BORE_DEPTH)
 
     foot_holes = [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX]
     foot_blank = rounded_box(FOOT_W, FOOT_D, FOOT_R, 0, FOOT_HEIGHT, (FOOT_W / 2, FOOT_D / 2))
     foot = cq.Workplane(obj=foot_blank).edges(">Z").fillet(FOOT_GROUND_LIP_R).val()
     foot = cut_vertical(foot, foot_holes, PVC_M6, -1, FOOT_HEIGHT + 1)
     foot = cut_vertical(foot, foot_holes, FOOT_CB_D, FOOT_HEIGHT - FOOT_CB_DEPTH, FOOT_HEIGHT + 1)
-
-    # Angle as an equal-leg extrusion, oriented lengthwise on local Y for the mesh.
-    cross_section = [(0, 0), (ANGLE_LEG, 0), (ANGLE_LEG, ANGLE_T),
-                     (ANGLE_T, ANGLE_T), (ANGLE_T, ANGLE_LEG), (0, ANGLE_LEG)]
-    angle = cq.Workplane("XY").polyline(cross_section).close().extrude(ANGLE_LENGTH).val()
-    root = [edge for edge in angle.Edges()
-            if abs(edge.Center().x - ANGLE_T) < 1e-6 and abs(edge.Center().y - ANGLE_T) < 1e-6]
-    angle = angle.fillet(ANGLE_ROOT_R, root)
-    angle = angle.cut(
-        cylinder(ANGLE_OFFSET, -1, ANGLE_LENGTH / 2, METAL_M6, ANGLE_T + 2, (0, 1, 0)),
-        cylinder(-1, ANGLE_OFFSET, ANGLE_LENGTH / 2, METAL_M6, ANGLE_T + 2, (1, 0, 0)),
-    )
-    angle = angle.moved(placement(x=(0, 0, 1), normal=(0, 1, 0)))
 
     cup = rounded_box(CUP_W, CUP_D, CUP_R, 0, CUP_H - FLANGE_T)
     cup = cup.fuse(rounded_box(FLANGE_W, FLANGE_D, FLANGE_R, CUP_H - FLANGE_T, CUP_H))
@@ -332,6 +520,10 @@ def make_parts():
     ring = ring.cut(rounded_box(CUP_W + 2 * RING_FIT, CUP_D + 2 * RING_FIT,
                                CUP_R + RING_FIT, -1, RING_T + 1))
     ring = cut_vertical(ring, HANDLE_M6, PVC_M6, -1, RING_T + 1)
+    insert, roof_screw, roof_washer = roof_hardware()
+    floor_screw = countersunk_screw(ROOF_SCREW_D, L_SCREW_LENGTH, L_HEAD_D, 3, 1.8)
+    floor_washer = plain_washer(L_WASHER_OD, L_WASHER_ID, L_WASHER_T)
+    floor_nut = low_locknut(ROOF_SCREW_D, L_NUT_AF, L_NUT_H, 1.4)
 
     return [
         Part("P01", "Front", front, OUTER_WALL),
@@ -341,16 +533,30 @@ def make_parts():
         Part("P05", "Top", top, OUTER_WALL),
         Part("P06", "Base", bottom, BASE),
         Part("P07", "Foot", foot, FEET),
-        Part("P08", "Corner_Angle", angle, METAL),
         Part("P09", "Handle_Cup", cup, HANDLE),
         Part("P10", "Handle_Grip", grip, HANDLE),
         Part("P11", "Handle_Backing", ring, METAL),
+        Part("P12", "Roof_Thread_Insert", insert, METAL, hardware=True),
+        Part("P13", "Roof_M5x25_Screw", roof_screw, FEET, hardware=True),
+        Part("P14", "Roof_M5_Washer", roof_washer, METAL, hardware=True),
+        Part("P15", "Floor_M5x30_Countersunk_Screw", floor_screw, FEET, hardware=True),
+        Part("P16", "Floor_M5_Wide_Washer", floor_washer, METAL, hardware=True),
+        Part("P17", "Floor_M5_Locknut", floor_nut, METAL, hardware=True),
+        Part("P18", "Foot_M6x30_Button_Screw", button_screw(6, 30, 10.5, 3.3, 4, 2.08), METAL, hardware=True),
+        Part("P19", "Foot_M6_Wide_Washer", plain_washer(18, 6.4, 1.6), METAL, hardware=True),
+        Part("P20", "M6_Plain_Washer", plain_washer(12, 6.4, 1.6), METAL, hardware=True),
+        Part("P21", "Foot_M6_Locknut", low_locknut(6, 10, 6, 1.6), METAL, hardware=True),
+        Part("P22", "Handle_M6x30_Countersunk_Screw", countersunk_screw(6, 30, 13.44, 4, 2.2), METAL, hardware=True),
+        Part("P23", "Handle_M6_Cap_Nut", handle_cap_nut(), METAL, hardware=True),
+        Part("P24", "Grip_M5x30_Button_Screw", button_screw(5, 30, 9.5, 2.75, 3, 1.56, 8.50), METAL, hardware=True),
     ]
 
 
 def assemble(parts):
+    by_number = {int(part.number[1:]): part for part in parts}
+
     def instance(part_no, origin, x=(1, 0, 0), normal=(0, 0, 1), suffix=""):
-        part = parts[part_no - 1]
+        part = by_number[part_no]
         return Instance(part, part.key + suffix, placement(origin, x, normal))
 
     frames = shell_frames()
@@ -359,45 +565,74 @@ def assemble(parts):
         installed.append(instance(7, (x - FOOT_W / 2, y + FOOT_D / 2, FOOT_HEIGHT),
                                   (1, 0, 0), (0, 0, -1), f"_{n:02}"))
 
-    def angle_at(center, face_a, face_b, suffix):
-        # Mesh local X and Z point inward along the different bracket leaves.
-        axis = np.cross(face_b, face_a)
-        origin = tuple(np.array(center) - axis * (ANGLE_LENGTH / 2))
-        return instance(8, origin, face_a, face_b, "_" + suffix)
-
-    for end, y, y_dir in (("Front", BOARD, 1), ("Rear", DEPTH - BOARD, -1)):
-        for n, x in enumerate(WIDE_STATIONS, 1):
-            installed.append(angle_at((x, y, WALL_Z), (0, y_dir, 0), (0, 0, 1), f"Base_{end}_{n}"))
-    for side, x, x_dir in (("Left", BOARD, 1), ("Right", WIDTH - BOARD, -1)):
-        for n, y in enumerate(DEPTH_STATIONS, 1):
-            installed.append(angle_at((x, y, WALL_Z), (x_dir, 0, 0), (0, 0, 1), f"Base_{side}_{n}"))
-
     cup_z = ROOF_Z - ROOF_POCKET_DEPTH + FLANGE_T - CUP_H
     installed.extend([
         instance(9, (*ROOF_CENTER, cup_z)),
         instance(10, (*ROOF_CENTER, cup_z + POST_SEAT_Z)),
         instance(11, (*ROOF_CENTER, ROOF_Z - BOARD - RING_T)),
     ])
+    outward_axes = ([(0, -1, 0)] * len(ROOF_WIDE_SCREWS) + [(0, 1, 0)] * len(ROOF_WIDE_SCREWS)
+                    + [(-1, 0, 0)] * len(ROOF_SIDE_SCREWS) + [(1, 0, 0)] * len(ROOF_SIDE_SCREWS))
+    for n, ((x, y), outward) in enumerate(zip(roof_screw_centers(), outward_axes, strict=True), 1):
+        suffix = f"_{n:02}"
+        seat_z = ROOF_Z - ROOF_CB_DEPTH
+        installed.extend([
+            instance(12, (x, y, ROOF_Z - BOARD - INSERT_EDGE_DEPTH), outward, suffix=suffix),
+            instance(13, (x, y, seat_z + ROOF_WASHER_T), suffix=suffix),
+            instance(14, (x, y, seat_z), suffix=suffix),
+        ])
+    head_z = WALL_Z + L_TAB_SEAT_H - L_HEAD_RECESS - (L_HEAD_SEAT_D - L_HEAD_D) / 2
+    washer_z = FOOT_HEIGHT + L_UNDERSIDE_BORE_DEPTH
+    for n, (x, y) in enumerate(floor_screw_centers(), 1):
+        suffix = f"_{n:02}"
+        installed.extend([
+            instance(15, (x, y, head_z), suffix=suffix),
+            instance(16, (x, y, washer_z), normal=(0, 0, -1), suffix=suffix),
+            instance(17, (x, y, washer_z - L_WASHER_T), normal=(0, 0, -1), suffix=suffix),
+        ])
+    down = (0, 0, -1)
+    m6_washer_t = 1.6
+    upper_washer_z = WALL_Z - FLOOR_CB_DEPTH
+    for n, (x, y) in enumerate(((x + dx, y) for x, y in FOOT_PLACES for dx in FOOT_M6_DX), 1):
+        suffix = f"_Foot_{n:02}"
+        installed.extend([
+            instance(18, (x, y, upper_washer_z + m6_washer_t), suffix=suffix),
+            instance(19, (x, y, upper_washer_z), suffix=suffix),
+            instance(20, (x, y, FOOT_CB_DEPTH), normal=down, suffix=suffix),
+            instance(21, (x, y, FOOT_CB_DEPTH - m6_washer_t), normal=down, suffix=suffix),
+        ])
+    handle_head_z = cup_z + CUP_H - (HANDLE_CS_D - 13.44) / 2
+    handle_washer_z = ROOF_Z - BOARD - RING_T
+    for n, (x, y) in enumerate(shifted(HANDLE_M6, ROOF_CENTER), 1):
+        suffix = f"_Handle_{n:02}"
+        installed.extend([
+            instance(22, (x, y, handle_head_z), suffix=suffix),
+            instance(20, (x, y, handle_washer_z), normal=down, suffix=suffix),
+            instance(23, (x, y, handle_washer_z - m6_washer_t), normal=down, suffix=suffix),
+        ])
+    for n, (x, y) in enumerate(shifted(HANDLE_M5, ROOF_CENTER), 1):
+        installed.append(instance(24, (x, y, cup_z + GRIP_M5_CB_DEPTH), normal=down, suffix=f"_{n:02}"))
     return installed
 
 
-def mesh_shape(shape, normalize=True):
+def mesh_shape(shape, normalize=True, include_datum=False):
     verts, triangles = shape.tessellate(0.04, 0.08)
     array = np.array([vertex.toTuple() for vertex in verts])
-    if normalize:
-        array -= array.min(axis=0)
+    datum = array.min(axis=0) if normalize else np.zeros(3)
+    array -= datum
     array = np.round(array, 6)
     unique, lookup = np.unique(array, axis=0, return_inverse=True)
     faces = lookup[np.array(triangles)]
     # A spherical blend can emit triangles with two vertices at the same pole.
     a, b, c = faces.T
-    return unique, faces[(a != b) & (b != c) & (c != a)]
+    cleaned = faces[(a != b) & (b != c) & (c != a)]
+    return (unique, cleaned, datum) if include_datum else (unique, cleaned)
 
 
-def write_stl(path, meshes):
+def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(b"PP-42 R03 | FULL SCALE | mm".ljust(80, b" "))
+        stream.write(f"PP-42 R06 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
         for _, vertices, faces, offset in meshes:
             points = vertices[faces] + np.asarray(offset)
@@ -473,23 +708,20 @@ def layout_parts(installed, meshes):
 
 
 def write_drill_map(path):
-    horizontal, broad, side = cabinet_patterns()
     foot_holes = [(x + dx, y) for x, y in FOOT_PLACES for dx in FOOT_M6_DX]
     patterns = [
-        ("P01", "exterior", broad, PVC_M6, "THRU", "A, M6 wall-to-base"),
-        ("P02", "exterior", broad, PVC_M6, "THRU", "A, M6 wall-to-base"),
-        ("P03", "exterior", side, PVC_M6, "THRU", "A, M6 wall-to-base"),
-        ("P04", "exterior", side, PVC_M6, "THRU", "A, M6 wall-to-base"),
         ("P05", "exterior", shifted(HANDLE_M6, ROOF_CENTER), PVC_M6, "THRU", "C, M6 handle flange"),
-        ("P06", "interior", horizontal, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P05", "exterior", roof_screw_centers(), METAL_M5, "THRU", "E, M5 roof screws"),
+        ("P05", "exterior", roof_screw_centers(), ROOF_CB_D, ROOF_CB_DEPTH, "E, flat seat from nominal roof top plane"),
         ("P06", "interior", foot_holes, PVC_M6, "THRU", "B, M6 feet"),
         ("P06", "interior", foot_holes, FLOOR_CB_D, FLOOR_CB_DEPTH, "B, head and washer pocket"),
+        ("P06", "floor XY, bore from above", floor_screw_centers(), METAL_M5, "THRU", "F, M5 L-tab fastener passage"),
+        ("P06", "floor XY, bore from underside", floor_screw_centers(), L_UNDERSIDE_BORE_D, L_UNDERSIDE_BORE_DEPTH,
+         "F, flat-bottom wide washer pocket; retain floor XY orientation when locating"),
         ("P07", "ground", [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX],
          PVC_M6, "THRU", "B, M6 feet"),
         ("P07", "ground", [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX],
          FOOT_CB_D, FOOT_CB_DEPTH, "B, washer and locknut pocket"),
-        ("P08", "each leaf, repeat", [(ANGLE_LENGTH / 2, ANGLE_OFFSET)],
-         METAL_M6, "THRU", "A, X from cut end, Y from outside heel"),
         ("P09", "flange top", HANDLE_M6, METAL_M6, "THRU", f"C, M6, Ø{HANDLE_CS_D:.2f} × 90 degree CS on top"),
         ("P09", "cup underside", HANDLE_M5, METAL_M5, "THRU", "D, M5 grip screws"),
         ("P09", "cup underside", HANDLE_M5, GRIP_M5_CB_D, GRIP_M5_CB_DEPTH, "D, head pocket"),
@@ -497,10 +729,28 @@ def write_drill_map(path):
          "D, tap M5 × 0.8-6H, 9 mm full thread minimum"),
         ("P11", "either face", HANDLE_M6, PVC_M6, "THRU", "C, M6 handle backing"),
     ]
+    for number, stations in enumerate((ROOF_WIDE_SCREWS, ROOF_WIDE_SCREWS, ROOF_SIDE_SCREWS, ROOF_SIDE_SCREWS), 1):
+        part = f"P{number:02}"
+        patterns.extend([
+            (part, "top edge (U, Z)", [(u, INSERT_CENTER_Z) for u in stations], METAL_M5,
+             INSERT_PASSAGE_DEPTH, "E, vertical screw passage. Z from interior face"),
+            (part, "interior face (U, V)", [(u, WALL_H - INSERT_EDGE_DEPTH) for u in stations], INSERT_BORE_D,
+             INSERT_PORT_DEPTH, "E, flat-bottom blind side bore for P12 centered cross dowel. Keep the exterior skin"),
+        ])
+    for number, stations in enumerate((L_WIDE_STATIONS, L_WIDE_STATIONS, L_SIDE_STATIONS, L_SIDE_STATIONS), 1):
+        part = f"P{number:02}"
+        centers = [(u, L_TAB_SCREW_OFFSET) for u in stations]
+        face = "L-tab seat (U, inward)"
+        patterns.extend([
+            (part, face, centers, METAL_M5, "THRU", "F, M5 clearance. Inward from the wall interior face"),
+            (part, face, centers, L_HEAD_COUNTERBORE_D, L_HEAD_RECESS, "F, flat top relief from tab plateau"),
+            (part, face, centers, L_HEAD_SEAT_D, (L_HEAD_SEAT_D - METAL_M5) / 2,
+             "F, 90 degree countersink measured below the shallow relief"),
+        ])
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["part_id", "view_or_face", "x_mm", "y_mm", "diameter_mm", "depth_mm", "operation"])
-        for part, face, centers, dia, depth, op in patterns:
+        for part, face, centers, dia, depth, op in sorted(patterns, key=lambda row: row[0]):
             for x, y in sorted(centers):
                 writer.writerow([part, face, f"{x:.3f}", f"{y:.3f}", f"{dia:.2f}", depth, op])
 
@@ -517,25 +767,41 @@ def write_joinery_map(path):
         for part in ("P03", "P04")
     })
     operations["P05"] = [("blind mortise", "underside", roof_mortise_frames())]
+    for part in ("P01", "P02", "P03", "P04"):
+        wide = part in ("P01", "P02")
+        stations = BASE_WIDE_STATIONS if wide else BASE_SIDE_STATIONS
+        flange_stations = L_WIDE_STATIONS if wide else L_SIDE_STATIONS
+        flange_frames = [placement((u, 0, 0), (1, 0, 0), (0, 0, -1)) for u in flange_stations]
+        operations[part].extend([("drafted base tab", "bottom edge", base_tab_frames(stations)),
+                                 ("integral L screw tab", "inside bottom edge", flange_frames)])
+    operations["P06"] = [("drafted base socket", "floor face", base_socket_frames())]
+    dimensions = {
+        "integral tenon": (TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION, ""),
+        "blind mortise": (MORTISE_LENGTH, MORTISE_WIDTH, MORTISE_DEPTH, ""),
+        "drafted base tab": (BASE_TAB_LENGTH, BASE_TAB_WIDTH, BASE_TAB_PROJECTION,
+                             "Nominal drafted shank at shoulder before R1.25 root blend. Tip 60.60 x 7.10"),
+        "drafted base socket": (BASE_TAB_LENGTH + 3.50, BASE_TAB_WIDTH + 3.50, BASE_SLOT_DEPTH,
+                                "Flared mouth size. Match STEP 3D profile. Regular clearance 0.35 per side"),
+        "integral L screw tab": (L_TAB_WIDTH, "", L_TAB_REACH,
+                                 "Inward reach. 8 mm seat high; blend to wall R1.5. Use the solid profile"),
+    }
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["part_id", "feature", "face", "center_x_mm", "center_y_mm", "center_z_mm",
                          "length_axis", "outward_face_normal", "length_mm", "width_mm",
-                         "projection_or_depth_mm"])
+                         "projection_or_depth_mm", "profile_note"])
         for part, features in operations.items():
             for feature, face, frames in features:
-                dimensions = ((TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION) if feature == "integral tenon"
-                              else (MORTISE_LENGTH, MORTISE_WIDTH, MORTISE_DEPTH))
                 for frame in frames:
                     transform = frame.wrapped.Transformation()
                     coordinates = [f"{transform.Value(i, 4):.3f}" for i in range(1, 4)]
                     axial = "XYZ"[max(range(3), key=lambda i: abs(transform.Value(i + 1, 1)))]
                     normal_index = max(range(3), key=lambda i: abs(transform.Value(i + 1, 3)))
                     outward = transform.Value(normal_index + 1, 3)
-                    if face == "underside":
+                    if face in ("underside", "floor face"):
                         outward *= -1
                     normal = ("+" if outward > 0 else "-") + "XYZ"[normal_index]
-                    writer.writerow([part, feature, face, *coordinates, axial, normal, *dimensions])
+                    writer.writerow([part, feature, face, *coordinates, axial, normal, *dimensions[feature]])
 
 
 def build(directory):
@@ -547,23 +813,36 @@ def build(directory):
     parts = make_parts()
     installed = assemble(parts)
     meshes = {}
+    stock_meshes = {}
+    fabricated = [item for item in installed if not item.part.hardware]
     panel_count = len(shell_frames())
     for index, part in enumerate(parts):
-        vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count)
+        vertices, faces, datum = mesh_shape(part.shape, normalize=index >= panel_count, include_datum=True)
         # The individual boards retain their stock datums for the drill map.
         # The combined layout uses each part's actual lower bounding corner.
         meshes[part.number] = vertices - vertices.min(axis=0), faces
+        stock_meshes[part.number] = vertices + datum, faces
+        if part.hardware:
+            continue
         single = [(part.key, vertices, faces, (0, 0, 0))]
         write_stl(stl_dir / f"{part.key}.stl", single)
         write_3mf(mf_dir / f"{part.key}.3mf", single)
-    layout = layout_parts(installed, meshes)
+    layout = layout_parts(fabricated, meshes)
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R03")
-    for item in installed:
+    assembly = cq.Assembly(name="PP_42_R06_Fabricated_Parts")
+    for item in fabricated:
         assembly.add(item.part.shape, loc=item.location, name=item.name,
                      color=cq.Color(item.part.color))
+    installed_meshes = []
+    for item in installed:
+        transform = item.location.wrapped.Transformation()
+        rotation = np.array([[transform.Value(i, j) for j in range(1, 4)] for i in range(1, 4)])
+        translation = tuple(transform.Value(i, 4) for i in range(1, 4))
+        vertices, faces = stock_meshes[item.part.number]
+        installed_meshes.append((item.name, vertices @ rotation.T, faces, translation))
     assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
+    write_stl(directory / "PP42_Assembly_R06.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

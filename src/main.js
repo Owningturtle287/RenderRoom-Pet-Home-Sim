@@ -2,14 +2,14 @@ import './style.css';
 import './icons.js';
 import { createScene, loadBuiltIn } from './scene.js';
 import { loadImport, modelStore } from './importer.js';
-import { clamp, mix, smooth, steps } from './sequence.js';
+import { clamp, mix, smooth, steps, finalStep } from './sequence.js';
 
 const el = (id) => document.getElementById(id);
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
 const controls = document.querySelector('.controls');
 const stage = document.querySelector('.stage');
 const state = {
-  mode: 'exploded', amount: 0, timeline: 7, speed: 1, selected: '', isolated: '',
+  mode: 'exploded', amount: 0, timeline: finalStep, speed: 1, selected: '', isolated: '',
   hardware: true, guides: true, manual: new Map(),
 };
 const reductions = matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,11 +59,11 @@ function updateUI() {
   ui['stage-detail'].hidden = !sequence;
   ui.back.hidden = ui.next.hidden = !sequence;
   ui['timeline-label'].textContent = sequence ? 'Build progress' : 'Separation';
-  ui.timeline.max = sequence ? 7 : 100;
+  ui.timeline.max = sequence ? finalStep : 100;
   ui.timeline.step = sequence ? .01 : 1;
   ui.timeline.value = sequence ? state.timeline : Math.round(state.amount * 100);
-  const stepIndex = Math.ceil(clamp(state.timeline, 0, 7) - 1e-5);
-  ui['timeline-value'].value = sequence ? `${stepIndex} / 7` : `${Math.round(state.amount * 100)}%`;
+  const stepIndex = Math.ceil(clamp(state.timeline, 0, finalStep) - 1e-5);
+  ui['timeline-value'].value = sequence ? `${stepIndex} / ${finalStep}` : `${Math.round(state.amount * 100)}%`;
   if (sequence) {
     ui['step-name'].textContent = steps[stepIndex][0];
     ui['step-description'].textContent = steps[stepIndex][1];
@@ -74,7 +74,7 @@ function updateUI() {
   setPlayback(ui.assemble, 'Assemble', animation?.button === 'assemble');
   setPlayback(ui.disassemble, 'Disassemble', animation?.button === 'disassemble');
   ui.back.disabled = state.timeline <= 0;
-  ui.next.disabled = state.timeline >= 7;
+  ui.next.disabled = state.timeline >= finalStep;
   ui.isolate.disabled = !part;
   ui.isolate.querySelector('span').textContent = state.isolated ? 'Exit isolate' : 'Isolate';
   ui['show-all'].disabled = !part && !state.isolated;
@@ -120,7 +120,7 @@ function moveProgress(value, button = '') {
     return;
   }
   animation = { field, from: state[field], to: value, button, elapsed: 0 };
-  if (field === 'timeline' && (value > 4 || state.timeline > 4)) laterFit(ui.camera.value, true);
+  if (field === 'timeline') laterFit(ui.camera.value, true);
   if (field === 'amount' && value > .6) {
     // Frame after the parts start moving so the separation remains visible.
     const token = ++fitKey;
@@ -145,14 +145,15 @@ function showModel(model, id) {
   current = model;
   activeId = id;
   animation = null;
-  Object.assign(state, { mode: 'exploded', amount: 0, timeline: 7, selected: '', isolated: '', manual: new Map() });
+  Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map() });
   ui.camera.value = 'orbit';
   ui.model.value = id;
   ui['model-title'].textContent = model.title;
-  ui['model-meta'].textContent = model.builtIn ? 'PP42 / REVISION 03' : `LOCAL MODEL / ${model.format}`;
+  ui['model-meta'].textContent = model.builtIn ? `PP42 / REVISION ${model.revision.slice(1)}` : `LOCAL MODEL / ${model.format}`;
   ui['manage-model'].hidden = model.builtIn;
-  ui['model-summary'].textContent = model.builtIn ? '25 modeled components · 122 hardware pieces' : `${model.parts.length} renderable ${model.parts.length === 1 ? 'part' : 'parts'}`;
-  ui['model-size'].textContent = model.builtIn ? '1066.8 × 711.2 × 802.64 mm' : 'Fitted to viewport';
+  const fabricatedCount = model.parts.filter(part => !part.hardware).length;
+  ui['model-summary'].textContent = model.builtIn ? `${fabricatedCount} fabricated pieces · ${model.parts.length - fabricatedCount} hardware pieces` : `${model.parts.length} renderable ${model.parts.length === 1 ? 'part' : 'parts'}`;
+  ui['model-size'].textContent = model.builtIn ? `${model.size.map(value => Number(value.toFixed(2))).join(' × ')} mm` : 'Fitted to viewport';
   ui['hardware-controls'].hidden = !model.builtIn;
   ui.mode.querySelector('[value=sequence]').disabled = !model.builtIn;
   const groups = new Map();
@@ -179,7 +180,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R03 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R06 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
@@ -211,7 +212,7 @@ ui.mode.addEventListener('change', () => {
   state.isolated = '';
   updateScene();
   updateUI();
-  if (state.mode === 'sequence' && state.timeline < 6) laterFit(ui.camera.value, true);
+  if (state.mode === 'sequence' && state.timeline < finalStep) laterFit(ui.camera.value, true);
 });
 ui.timeline.addEventListener('input', () => {
   const value = ui.timeline.valueAsNumber;
@@ -222,10 +223,10 @@ ui.timeline.addEventListener('input', () => {
   updateScene();
   updateUI();
 });
-ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 7 : 0, 'assemble'));
+ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? finalStep : 0, 'assemble'));
 ui.disassemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 0 : 1, 'disassemble'));
 ui.back.addEventListener('click', () => moveProgress(Math.max(0, Math.ceil(state.timeline - 1e-5) - 1)));
-ui.next.addEventListener('click', () => moveProgress(Math.min(7, Math.floor(state.timeline + 1e-5) + 1)));
+ui.next.addEventListener('click', () => moveProgress(Math.min(finalStep, Math.floor(state.timeline + 1e-5) + 1)));
 ui.speed.addEventListener('change', () => {
   state.speed = Number(ui.speed.value);
   updateScene();

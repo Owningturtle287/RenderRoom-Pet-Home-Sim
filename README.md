@@ -1,24 +1,40 @@
 # RenderRoom Pet Home Sim
 
-A light, touch-friendly workbench for the PP42 revision 03 pet home. The viewer uses the delivered R03 CadQuery solids, including concealed tabs and blind pockets and the enlarged recessed handle. The assembly opens at its nominal full size of 1066.8 × 711.2 × 802.64 mm.
+A touch-friendly workbench for the PP42 R06 pet home. The viewer uses the verified R06 CadQuery assembly, including the ten integral L-shaped floor fastener tabs, ten removable-roof fastener sets, and the recessed handle with its four corner-aligned mounting holes. The model is full size at 1066.8 × 711.2 × 802.64 mm.
 
-- **Exploded view** separates the full assembly smoothly. **Assembly order** steps through the R03 shop-guide process in either direction. **Manual** moves the selected component independently.
-- The Parts menu includes each of the 25 CAD components and all 122 hardware pieces. Select a screw to see its insertion axis, or isolate any component to inspect it. The hardware overlay is optional.
-- Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model along with any companion files. Imported files are saved in this browser using IndexedDB. Imported models support inspection and manual/exploded views. The chronological sequence describes this specific R03 assembly.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R06 shop steps in either direction. **Manual** moves one selected component independently.
+- The Parts menu includes each of the 15 fabricated pieces and 122 purchased hardware pieces. Select a screw or cross dowel to trace its installation direction, or isolate any component for close inspection.
+- Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
+
+## R06 assembly order
+
+Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
+
+1. Join the four walls at the corner tabs, square and clamp them, and let the adhesive cure.
+2. Fit the six feet to the base using the screws and wide washers above and the plain washers and locknuts below.
+3. Bond the 14 base locators and lower the wall shell vertically onto the base.
+4. Fasten the ten integral L-tabs through the floor and allow the bonded base joint to cure.
+5. Assemble the grip and cup using the two screws from below.
+6. Install the cup into the roof and secure the backing ring at the four aligned corners.
+7. Fit the ten cross dowels from inside and align their centered threads with the roof screw holes.
+8. Lower the roof with the handle installed onto the 18 dry locating tabs.
+9. Fit the ten roof washers and screws.
+
+Reverse playback retraces the CAD motions. The wall and floor joints are bonded in the finished enclosure.
 
 ## Hardware references
 
-The hardware meshes reproduce nominal fits and socket geometry from the product drawings. Shanks and bores use nominal envelopes for visualization. The R03 drill map and installation notes govern fabrication and hardware selection.
+The viewer uses nominal fastener geometry, with simplified threads. For fabrication, use the [R06 drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) with the R06 shop guide.
 
-| Application | Specification | Source CAD or drawing |
+| Application | Specification | Source drawing |
 | --- | --- | --- |
-| Floor angles and feet | ISO 7380-1 M6 × 1 × 30 button screw | [STEP](https://normtorial.com/dl/iso7380/m6x30/normtorial-iso7380-m6x30.step) |
-| Grip | ISO 7380-1 M5 × 0.8 × 30 button screw | [STEP](https://normtorial.com/dl/iso7380/m5x30/normtorial-iso7380-m5x30.step) |
-| Handle flange | ISO 10642 M6 × 1 × 30 countersunk screw | [STEP](https://normtorial.com/dl/iso10642/m6x30/normtorial-iso10642-m6x30.step) |
-| Floor angles and foot heads | ISO 7093-1 M6 wide washer, Ø6.4 × Ø18 × 1.6 | [STEP](https://normtorial.com/dl/iso7093/m6/normtorial-iso7093-m6.step) · [Würth drawing](https://marketplacemedia.witglobal.net/source/marketplace/stmedia/wuerth/documents/documents/std.lang.all/29208071.pdf) |
-| Foot nuts and handle flange | ISO 7089 M6 washer, Ø6.4 × Ø12 × 1.6 | [STEP](https://normtorial.com/dl/iso7089/m6/normtorial-iso7089-m6.step) |
-| Floor angles and handle flange | DIN 1587 M6 cap nut | [Böllhoff drawing](https://eshop.boellhoff.de/out/media/pdf/DIN_1587_Messing___en.pdf) |
-| Feet | DIN 985 M6 low locknut | [Bossard drawing](https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161.pdf) |
+| Feet and grip | ISO 7380-1 M6 × 30 foot screw and M5 × 30 grip screw | [Aspen Fasteners](https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf) |
+| L-tabs and handle flange | ISO 10642 M5 × 30 floor screw and M6 × 30 flange screw | [Böllhoff](https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf) |
+| Floor and foot bearing washers | ISO 7093-1 M5 and M6 wide washers | [Würth](https://marketplacemedia.witglobal.net/source/marketplace/stmedia/wuerth/documents/documents/std.lang.all/29208071.pdf) |
+| Roof, foot nuts and flange | ISO 7089 M5 and M6 plain washers | [Fasten.it](https://www.fasten.it/en/norms/norm/din_en_iso_7089) |
+| Handle flange | DIN 1587 M6 cap nut | [Böllhoff](https://eshop.boellhoff.de/out/media/pdf/DIN_1587_Messing___en.pdf) |
+| Feet and L-tabs | DIN 985 M6 and M5 low locknuts | [Bossard](https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161.pdf) |
+| Roof | Centered M5 × 0.8 cross dowel, Ø8 × 12 mm, with ISO 7380-1 M5 × 25 screw | [The Insert Company](https://www.theinsertcompany.com/cross_dowels.php) |
 
 ## Run locally
 
@@ -33,4 +49,4 @@ npm run dev
 
 ## Deployment
 
-The **Build and publish RenderRoom** workflow builds the CAD assets and the static site, saves the `renderroom-site` artifact, and deploys through GitHub Pages. On first use, select **GitHub Actions** in the repository's **Settings → Pages → Source**. The deploy job and workflow summary show the live link. The `renderroom-site` artifact can also be extracted and served with a local static HTTP server.
+The **Build and publish RenderRoom** workflow generates the CAD meshes and the static site, saves the `renderroom-site` artifact, and publishes through GitHub Pages. The deployment job links to the live simulator.

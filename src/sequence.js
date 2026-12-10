@@ -1,26 +1,37 @@
 export const steps = [
-  ['Ready to assemble', 'Use Assemble to play the build, or move the slider to inspect a step.'],
-  ['Fit the feet', 'Bolt the six feet to the base. Wide washers sit inside the base; plain washers and locknuts sit in the foot recesses.'],
-  ['Mount the floor brackets', 'Fasten the ten aluminum angles to the base with M6 button screws, wide washers, and cap nuts.'],
-  ['Join the four walls', 'Bring the front and back panels onto the side-panel tabs. The tabs seat in blind pockets.'],
-  ['Lower the walls onto the base', 'After the corner joints cure, lower the wall assembly and bolt the walls to the floor brackets.'],
-  ['Build the recessed grip', 'Fasten the oval grip to the cup from below through the two post access bores.'],
-  ['Install the handle in the roof', 'Seat the cup, fit the backing ring from below, and install the four countersunk fasteners.'],
-  ['Seat the roof', 'Lower the roof onto the wall tabs and clamp the bonded joints through cure.'],
+  ['Dry-fit before bonding', 'Check the wall diagonals, 14 base locators, and ten L-tab hole pairs. The animation shows the assembly order.'],
+  ['Join the four walls', 'Stage the left and right panels, then slide the front and back onto their corner tabs. Bond, square, clamp, and allow the joints to cure.'],
+  ['Attach the six feet', 'Fit the feet from below. Install the M6 screws and wide washers from above, then the plain washers and locknuts underneath.'],
+  ['Seat the shell on the base', 'Apply the specified adhesive to the 14 bottom locators and their concealed shoulders. Lower the cured wall assembly vertically into the base sockets.'],
+  ['Fasten the ten L-tabs', 'Seat the M5 countersunk screws from inside. Fit the wide washers and locknuts underneath, snug evenly, and let the bonded floor joint cure.'],
+  ['Assemble the handle grip', 'Lower the oval grip into the cup onto its two posts. Drive both M5 screws from below through the cup access bores.'],
+  ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.'],
+  ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.'],
+  ['Lower the roof onto its locators', 'Lower the roof with the installed handle straight down onto the 18 locating tabs. The roof joint stays dry for future removal.'],
+  ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.'],
 ];
+export const finalStep = steps.length - 1;
 export const mix = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
+
 export function smooth(value) {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
 }
+
 export const progress = (time, [start, finish]) => smooth((time - start) / (finish - start));
+
 export function sequencePose(part, time) {
   const installed = progress(time, part.window);
   let lift = 0;
   let slide = 0;
-  if (part.track === 'wall') lift = .28 * (1 - progress(time, [3, 3.52]));
-  if (part.track === 'roof' || part.track === 'cup') lift = .40 * (1 - progress(time, [6, 7]));
-  if (part.track === 'cup') slide = .78 * (1 - progress(time, [5.25, 5.65]));
+  if (part.track === 'wall') lift = .30 * (1 - progress(time, [2.10, 3]));
+  if (part.track === 'roof' || part.track === 'cup') lift = .43 * (1 - progress(time, [7.10, 8]));
+  if (part.track === 'cup') {
+    // Lift the completed handle off the bench, center it over the opening, and
+    // lower it. The grip and its screws follow the cup until the roof is installed.
+    slide = .82 * (1 - progress(time, [5.25, 5.51]));
+    lift += .14 * progress(time, [5.07, 5.24]) * (1 - progress(time, [5.52, 5.67]));
+  }
   return { amount: 1 - installed, lift, slide, visible: time >= part.window[0] - .03 };
 }

@@ -17,12 +17,13 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r06/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R03 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R06 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
+  const hardware = new Set(manifest.parts.filter(part => part.hardware).map(part => part.key));
   await Promise.all([...new Set(manifest.parts.map(({key}) => key))].map(async (key) => {
     const { scene } = await loader.loadAsync(new URL(`${key}.glb`, folder).href);
     scene.rotation.x = Math.PI / 2;
@@ -45,15 +46,16 @@ export async function loadBuiltIn() {
     });
     const merged = mergeGeometries(primitives);
     if (!merged || !material) throw new Error(`Missing mesh geometry for ${key}.`);
-    material.roughness = key.startsWith('m') ? .30 : .52;
-    material.metalness = key.startsWith('m') ? .28 : 0;
+    material.roughness = hardware.has(key) ? .30 : .52;
+    material.metalness = hardware.has(key) ? .28 : 0;
     meshes.set(key, new T.Mesh(merged, material));
   }));
   const parts = manifest.parts.map((part) => ({
     ...part, p: vector(part.p).multiplyScalar(.001), spread: vector(part.spread).multiplyScalar(.001),
+    approach: vector(part.approach).multiplyScalar(.001),
     visual: meshes.get(part.key).clone(true),
   }));
-  return { parts, size: manifest.size, title: 'Pet home', builtIn: true };
+  return { parts, size: manifest.size, revision: manifest.revision, title: 'Pet home', builtIn: true };
 }
 
 function makeFloor() {
@@ -182,7 +184,7 @@ export function createScene(host, onPick) {
         highlight.push(...custom.filter((m) => m.emissive).map((m) => [m, m.emissive.clone()]));
       });
       root.add(node);
-      return { part, node, axis, rest: node.quaternion.clone(), highlight, shown: true, selected: false };
+      return { part, node, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis, rest: node.quaternion.clone(), highlight, shown: true, selected: false };
     });
     floor.visible = model.builtIn;
     activeCamera = 'orbit';
@@ -195,8 +197,8 @@ export function createScene(host, onPick) {
     for (const {node} of entries) if (node.visible) box.expandByObject(node);
     if (box.isEmpty()) box.set(new T.Vector3(0,0,0), new T.Vector3(1,.72,.8));
     if (sequenceRoom && !state.isolated) {
-      box.expandByPoint(new T.Vector3(1.48, .73, 1.28));
-      box.expandByPoint(new T.Vector3(-.05, 0, 0));
+      box.expandByPoint(new T.Vector3(1.53, .96, 1.40));
+      box.expandByPoint(new T.Vector3(-.24, -.24, -.12));
     }
     if (state.mode === 'exploded' && state.amount < .05 && !state.isolated && entries[0]?.part.key === 'P01') {
       box.set(new T.Vector3(0,0,0), new T.Vector3(1.0668,.7112,.80264));
@@ -229,7 +231,7 @@ export function createScene(host, onPick) {
       if (state.mode === 'manual' && !state.isolated) pose.amount = state.manual.get(part.id) ?? 0;
       entry.pose = pose;
       const show = (pose.visible || state.selected === part.id || state.isolated === part.id) &&
-        (!state.isolated || state.isolated === part.id) && (state.hardware || !part.spec || state.isolated === part.id || state.selected === part.id);
+        (!state.isolated || state.isolated === part.id) && (state.hardware || !part.hardware || state.isolated === part.id || state.selected === part.id);
       entry.node.visible = show;
       const selected = state.selected === part.id && !state.isolated;
       if (selected !== entry.selected) {
@@ -258,7 +260,7 @@ export function createScene(host, onPick) {
         guides.remove(arrow);
       }
       for (const entry of routes) {
-        const arrow = new T.ArrowHelper(entry.axis.clone().negate(), new T.Vector3(), .10, 0xc36522, .025, .017);
+        const arrow = new T.ArrowHelper(entry.guideAxis.clone().negate(), new T.Vector3(), .10, 0xc36522, .025, .017);
         arrow.traverse((object) => {
           object.renderOrder = 4;
           if (object.material) {
@@ -272,13 +274,13 @@ export function createScene(host, onPick) {
       lastGuideKey = key;
     }
     for (const [index, entry] of routes.entries()) {
-      const {part, pose, axis} = entry;
+      const {part, pose, guideAxis} = entry;
       const end = poseTarget.copy(part.p);
       end.x += pose.slide;
       end.z += pose.lift;
-      const length = Math.max(.07, part.spread.length() * .96);
+      const length = Math.max(.07, part.approach.length() * .96);
       const arrow = guides.children[index];
-      arrow.position.copy(end).addScaledVector(axis, length + .004);
+      arrow.position.copy(end).addScaledVector(guideAxis, length + .004);
       arrow.setLength(length, .018, .013);
     }
   }
@@ -292,12 +294,13 @@ export function createScene(host, onPick) {
     for (const entry of entries) {
       const {node, part, pose, rest} = entry;
       if (!pose) continue;
-      poseTarget.copy(part.p).addScaledVector(part.spread, pose.amount);
+      const offset = state.mode === 'sequence' ? part.approach : part.spread;
+      poseTarget.copy(part.p).addScaledVector(offset, pose.amount);
       poseTarget.z += pose.lift;
       poseTarget.x += pose.slide;
       if (node.visible) node.position.lerp(poseTarget, follow);
       else node.position.copy(poseTarget);
-      if (part.route) {
+      if (part.route === 'screw') {
         turn.setFromAxisAngle(zUp, 4 * Math.PI * pose.amount);
         node.quaternion.copy(rest).multiply(turn);
       }
