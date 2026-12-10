@@ -205,18 +205,20 @@ function refreshModels() {
 ui.model.addEventListener('change', () => changeModel(ui.model.value));
 ui.mode.addEventListener('change', () => {
   if (!current) return;
+  const mode = ui.mode.value;
   stop();
-  state.mode = ui.mode.value;
+  state.mode = mode;
   state.isolated = '';
   updateScene();
   updateUI();
   if (state.mode === 'sequence' && state.timeline < 6) laterFit(ui.camera.value, true);
 });
 ui.timeline.addEventListener('input', () => {
+  const value = ui.timeline.valueAsNumber;
   stop();
   state.isolated = '';
   const field = state.mode === 'sequence' ? 'timeline' : 'amount';
-  state[field] = ui.timeline.valueAsNumber / (field === 'amount' ? 100 : 1);
+  state[field] = value / (field === 'amount' ? 100 : 1);
   updateScene();
   updateUI();
 });
