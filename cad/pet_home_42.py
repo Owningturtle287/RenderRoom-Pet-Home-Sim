@@ -1,0 +1,574 @@
+"""PP-42 R03. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
+
+python pet_home_42.py output_directory
+
+All geometry, assemblies, drill coordinates and exported mesh coordinates use mm.
+Commercial fasteners are specified in the shop guide. M5 blind tap holes are
+represented at the tap-drill diameter in the solid and mesh files.
+"""
+
+import argparse
+import csv
+from dataclasses import dataclass
+from pathlib import Path
+import struct
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+import cadquery as cq
+import numpy as np
+
+INCH = 25.4
+WIDTH, DEPTH, BODY_HEIGHT = 42 * INCH, 28 * INCH, 31 * INCH
+BOARD = 0.750 * INCH
+FOOT_HEIGHT = 0.60 * INCH
+SEAM = 0.40
+SHELL_R = 25.4
+BASE_UNDER_R = 6.35
+SEAM_LIP_R = 0.60
+ENTRY_LIP_R = 3.175
+VENT_LIP_R = 2.0
+VENT_LEDGE_LIP_R = 1.0
+ROOF_POCKET_LIP_R = 0.75
+HANDLE_LIP_R = 1.50
+FOOT_GROUND_LIP_R = 1.0
+GEOMETRY_TOLERANCE = 1e-5
+DOOR_W, DOOR_H, DOOR_R = (dimension * INCH for dimension in (34, 23, 2.8))
+VENT_W, VENT_H, VENT_R = (dimension * INCH for dimension in (14, 20, 2.5))
+VENT_LEDGE, VENT_REBATE_DEPTH = 8.0, 4.0
+
+ANGLE_LEG, ANGLE_T, ANGLE_LENGTH = 38.1, 3.175, 64.0
+ANGLE_OFFSET, ANGLE_ROOT_R = 21.0, 2.0
+PVC_M6, METAL_M6, METAL_M5 = 7.0, 6.6, 5.5
+WALL_H = BODY_HEIGHT - 2 * BOARD
+SIDE_D = DEPTH - 2 * (BOARD + SEAM)
+WALL_Z = FOOT_HEIGHT + BOARD
+ROOF_Z = FOOT_HEIGHT + BODY_HEIGHT
+ROOF_CENTER = (WIDTH / 2, DEPTH / 2)
+
+# Station values refer to the assembled exterior, measured from left/front/bottom.
+WIDE_STATIONS = (155.0, WIDTH / 2, WIDTH - 155.0)
+DEPTH_STATIONS = (165.0, DEPTH - 165.0)
+CORNER_TENON_STATIONS = (120.0, 290.0, 460.0, 630.0)
+WIDE_TENON_STATIONS = (120.0, 326.0, WIDTH / 2, WIDTH - 326.0, WIDTH - 120.0)
+DEPTH_TENON_STATIONS = (140.0, 280.0, DEPTH - 280.0, DEPTH - 140.0)
+SIDE_TENON_STATIONS = tuple(y - BOARD - SEAM for y in DEPTH_TENON_STATIONS)
+TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION = 60.0, 6.0, 5.5
+MORTISE_LENGTH, MORTISE_WIDTH, MORTISE_DEPTH = 61.0, 6.5, 6.0
+
+FOOT_W, FOOT_D, FOOT_R = 76.2, 57.15, 9.5
+FOOT_M6_DX = (-19.05, 19.05)
+FOOT_PLACES = (
+    (95.0, 94.0), (WIDTH - 95.0, 94.0),
+    (95.0, DEPTH - 94.0), (WIDTH - 95.0, DEPTH - 94.0),
+    (WIDTH / 2, 225.0), (WIDTH / 2, DEPTH - 225.0),
+)
+FLOOR_CB_D, FLOOR_CB_DEPTH = 20.0, 5.1
+FOOT_CB_D, FOOT_CB_DEPTH = 18.5, 10.5
+
+FLANGE_W, FLANGE_D, FLANGE_R, FLANGE_T = 282.0, 222.0, 28.0, 5.0
+CUP_W, CUP_D, CUP_R, CUP_H = 242.0, 182.0, 23.0, 92.0
+WELL_W, WELL_D, WELL_R, WELL_FLOOR_Z = 224.0, 164.0, 16.0, 5.0
+ROUTER_FIT = 0.50  # radial clearance per side, with the cutter compensated in CAM
+ROOF_POCKET_DEPTH = 5.30
+RING_W, RING_D, RING_R, RING_T = 318.0, 258.0, 28.0, 3.175
+RING_FIT = 1.0
+HANDLE_M6 = tuple((x, y) for x in (-130.0, 130.0) for y in (-68.0, 68.0))
+HANDLE_M5 = ((-84.0, 0.0), (84.0, 0.0))
+HANDLE_CS_D = 13.5
+POST_D, POST_SEAT_Z = 24.0, 57.0
+GRIP_W, GRIP_D, GRIP_H, GRIP_END_R = 206.0, 36.0, 32.0, 5.0
+GRIP_M5_CB_D, GRIP_M5_CB_DEPTH = 12.0, 35.5
+GRIP_TAP_DRILL_D, GRIP_TAP_DRILL_DEPTH = 4.2, 10.5
+
+OUTER_WALL = "#ECE5D7"
+BASE = "#302E2D"
+FEET = "#252526"
+METAL = "#777C7F"
+HANDLE = "#B4874F"
+
+
+@dataclass
+class Part:
+    number: str
+    title: str
+    shape: cq.Shape
+    color: str
+
+    @property
+    def key(self):
+        return f"{self.number}_{self.title}"
+
+
+@dataclass
+class Instance:
+    part: Part
+    name: str
+    location: cq.Location
+
+    @property
+    def shape(self):
+        return self.part.shape.moved(self.location)
+
+
+def placement(origin=(0, 0, 0), x=(1, 0, 0), normal=(0, 0, 1)):
+    return cq.Plane(origin=origin, xDir=x, normal=normal).location
+
+
+def rounded_box(length, width, radius, z0, z1, center=(0, 0)):
+    profile = cq.Workplane("XY", origin=(*center, z0)).rect(length, width)
+    solid = profile.extrude(z1 - z0)
+    if radius:
+        solid = solid.edges("|Z").fillet(radius)
+    return solid.val()
+
+
+def cylinder(x, y, z, diameter, length, axis=(0, 0, 1)):
+    return cq.Solid.makeCylinder(diameter / 2, length, (x, y, z), axis)
+
+
+def cut_vertical(shape, centers, diameter, z0, z1):
+    tools = [cylinder(x, y, z0, diameter, z1 - z0) for x, y in centers]
+    return shape.cut(*tools)
+
+
+def shifted(centers, offset):
+    return [(x + offset[0], y + offset[1]) for x, y in centers]
+
+
+def shell_frames():
+    """Place the five wall and roof panels and the floor from their machining datums."""
+    return (
+        placement((0, BOARD, WALL_Z), (1, 0, 0), (0, -1, 0)),
+        placement((WIDTH, DEPTH - BOARD, WALL_Z), (-1, 0, 0), (0, 1, 0)),
+        placement((BOARD, DEPTH - BOARD - SEAM, WALL_Z), (0, -1, 0), (-1, 0, 0)),
+        placement((WIDTH - BOARD, BOARD + SEAM, WALL_Z), (0, 1, 0), (1, 0, 0)),
+        placement((0, 0, ROOF_Z - BOARD)),
+        placement((0, 0, FOOT_HEIGHT)),
+    )
+
+
+def on_plane(bounds, axis, coordinate):
+    return all(abs(getattr(bounds, axis + side) - coordinate) < GEOMETRY_TOLERANCE
+               for side in ("min", "max"))
+
+
+def round_opening(shape, center, width, depth, face_z, radius):
+    x, y = center
+    edges = []
+    for edge in shape.Edges():
+        bounds = edge.BoundingBox()
+        if (on_plane(bounds, "z", face_z)
+                and bounds.xmin >= x - width / 2 - GEOMETRY_TOLERANCE
+                and bounds.xmax <= x + width / 2 + GEOMETRY_TOLERANCE
+                and bounds.ymin >= y - depth / 2 - GEOMETRY_TOLERANCE
+                and bounds.ymax <= y + depth / 2 + GEOMETRY_TOLERANCE):
+            edges.append(edge)
+    return shape.fillet(radius, edges)
+
+
+def profiled_shell_blanks():
+    # Generate the exterior in assembly coordinates. Trim each board to that
+    # common shape so the corner radii continue across the assembly joints.
+    envelope = rounded_box(WIDTH, DEPTH, 0, WALL_Z, ROOF_Z, ROOF_CENTER)
+    crown_and_corners = [edge for edge in envelope.Edges()
+                         if edge.Center().z > WALL_Z + GEOMETRY_TOLERANCE]
+    envelope = envelope.fillet(SHELL_R, crown_and_corners)
+    frames = shell_frames()
+
+    def trim(frame, width, depth, seam_planes):
+        blank = rounded_box(width, depth, 0, 0, BOARD, (width / 2, depth / 2))
+        board = blank.intersect(envelope.moved(frame.inverse)).clean()
+        exposed = set()
+        for face in board.Faces():
+            bounds = face.moved(frame).BoundingBox()
+            if (face.geomType() in ("CYLINDER", "SPHERE")
+                    or any(on_plane(bounds, axis, coordinate) for axis, coordinate in (
+                        ("x", 0), ("x", WIDTH), ("y", 0), ("y", DEPTH), ("z", ROOF_Z)))):
+                exposed.update(face.Edges())
+        seam_lips = [edge for edge in board.Edges() if edge in exposed
+                     and any(on_plane(edge.BoundingBox(), axis, coordinate)
+                             for axis, coordinate in seam_planes)]
+        return board.fillet(SEAM_LIP_R, seam_lips)
+
+    wide = trim(frames[0], WIDTH, WALL_H, (("y", WALL_H), ("z", 0)))
+    side = trim(frames[2], SIDE_D, WALL_H, (("y", WALL_H), ("x", 0), ("x", SIDE_D)))
+    roof = trim(frames[4], WIDTH, DEPTH, (("z", 0),))
+    return wide, side, roof
+
+
+def cabinet_patterns():
+    horizontal = [(x, y) for x in WIDE_STATIONS
+                  for y in (BOARD + ANGLE_OFFSET, DEPTH - BOARD - ANGLE_OFFSET)]
+    horizontal += [(x, y) for x in (BOARD + ANGLE_OFFSET, WIDTH - BOARD - ANGLE_OFFSET)
+                   for y in DEPTH_STATIONS]
+    broad = [(x, ANGLE_OFFSET) for x in WIDE_STATIONS]
+    side = [(u - BOARD - SEAM, ANGLE_OFFSET) for u in DEPTH_STATIONS]
+    return horizontal, broad, side
+
+
+def top_tenon_frames(stations):
+    return [placement((u, WALL_H, BOARD / 2), (1, 0, 0), (0, 1, 0)) for u in stations]
+
+
+def corner_tenon_frames():
+    return [placement((u, v, BOARD / 2), (0, 1, 0), (direction, 0, 0))
+            for u, direction in ((0, -1), (SIDE_D, 1)) for v in CORNER_TENON_STATIONS]
+
+
+def corner_mortise_frames():
+    return [placement((u, v, 0), (0, 1, 0), (0, 0, -1))
+            for u in (BOARD / 2, WIDTH - BOARD / 2) for v in CORNER_TENON_STATIONS]
+
+
+def roof_mortise_frames():
+    wide = [placement((x, y, 0)) for y in (BOARD / 2, DEPTH - BOARD / 2)
+            for x in WIDE_TENON_STATIONS]
+    sides = [placement((x, y, 0), (0, 1, 0)) for x in (BOARD / 2, WIDTH - BOARD / 2)
+             for y in DEPTH_TENON_STATIONS]
+    return wide + sides
+
+
+def slot_profiles(frames, length, width, z0, z1):
+    slot = cq.Workplane("XY", origin=(0, 0, z0)).slot2D(length, width).extrude(z1 - z0).val()
+    return [slot.moved(frame) for frame in frames]
+
+
+def add_tenons(panel, frames):
+    # The roots overlap the stock before fusion so every tab is part of the board.
+    tabs = slot_profiles(frames, TENON_LENGTH, TENON_WIDTH, -0.25, TENON_PROJECTION)
+    return panel.fuse(*tabs).clean()
+
+
+def make_parts():
+    horizontal, broad, side = cabinet_patterns()
+    wide_blank, side_blank, roof_blank = profiled_shell_blanks()
+    front_center = (WIDTH / 2, WALL_H / 2)
+    front = wide_blank.cut(rounded_box(DOOR_W, DOOR_H, DOOR_R, -1, BOARD + 1, front_center))
+    front = round_opening(front, front_center, DOOR_W, DOOR_H, BOARD, ENTRY_LIP_R)
+    front = round_opening(front, front_center, DOOR_W, DOOR_H, 0, ENTRY_LIP_R)
+    front = cut_vertical(front, broad, PVC_M6, -1, BOARD + 1)
+    rear = cut_vertical(wide_blank, broad, PVC_M6, -1, BOARD + 1)
+    upright_mortises = slot_profiles(corner_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
+                                    -MORTISE_DEPTH, 0.5)
+    wide_tabs = top_tenon_frames(WIDE_TENON_STATIONS)
+    front = add_tenons(front.cut(*upright_mortises), wide_tabs)
+    rear = add_tenons(rear.cut(*upright_mortises), wide_tabs)
+
+    side_center = (SIDE_D / 2, WALL_H / 2)
+    rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
+    ledge_z = BOARD - VENT_REBATE_DEPTH
+    vent = rounded_box(VENT_W, VENT_H, VENT_R, -1, BOARD + 1, side_center)
+    rebate = rounded_box(rebate_w, rebate_h, VENT_R + VENT_LEDGE, ledge_z, BOARD + 1, side_center)
+    flank = side_blank.cut(vent, rebate)
+    flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
+    flank = round_opening(flank, side_center, VENT_W, VENT_H, 0, VENT_LIP_R)
+    flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
+    flank = cut_vertical(flank, side, PVC_M6, -1, BOARD + 1)
+    flank = add_tenons(flank, top_tenon_frames(SIDE_TENON_STATIONS) + corner_tenon_frames())
+
+    roof_opening = rounded_box(CUP_W + 2 * ROUTER_FIT, CUP_D + 2 * ROUTER_FIT,
+                              CUP_R + ROUTER_FIT, -1, BOARD + 1, ROOF_CENTER)
+    pocket_w, pocket_d = FLANGE_W + 2 * ROUTER_FIT, FLANGE_D + 2 * ROUTER_FIT
+    roof_rebate = rounded_box(pocket_w, pocket_d, FLANGE_R + ROUTER_FIT, BOARD - ROOF_POCKET_DEPTH,
+                             BOARD + 1, ROOF_CENTER)
+    top = roof_blank.cut(roof_opening, roof_rebate)
+    top = round_opening(top, ROOF_CENTER, pocket_w, pocket_d, BOARD, ROOF_POCKET_LIP_R)
+    top = cut_vertical(top, shifted(HANDLE_M6, ROOF_CENTER), PVC_M6, -1, BOARD + 1)
+    top = top.cut(*slot_profiles(roof_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
+                                 -0.5, MORTISE_DEPTH))
+
+    feet_holes = [(x + dx, y) for x, y in FOOT_PLACES for dx in FOOT_M6_DX]
+    base_blank = rounded_box(WIDTH, DEPTH, SHELL_R, 0, BOARD, ROOF_CENTER)
+    bottom = cq.Workplane(obj=base_blank).edges("<Z").fillet(BASE_UNDER_R).val()
+    bottom = cut_vertical(bottom, horizontal + feet_holes, PVC_M6, -1, BOARD + 1)
+    bottom = cut_vertical(bottom, feet_holes, FLOOR_CB_D, BOARD - FLOOR_CB_DEPTH, BOARD + 1)
+
+    foot_holes = [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX]
+    foot_blank = rounded_box(FOOT_W, FOOT_D, FOOT_R, 0, FOOT_HEIGHT, (FOOT_W / 2, FOOT_D / 2))
+    foot = cq.Workplane(obj=foot_blank).edges(">Z").fillet(FOOT_GROUND_LIP_R).val()
+    foot = cut_vertical(foot, foot_holes, PVC_M6, -1, FOOT_HEIGHT + 1)
+    foot = cut_vertical(foot, foot_holes, FOOT_CB_D, FOOT_HEIGHT - FOOT_CB_DEPTH, FOOT_HEIGHT + 1)
+
+    # Angle as an equal-leg extrusion, oriented lengthwise on local Y for the mesh.
+    cross_section = [(0, 0), (ANGLE_LEG, 0), (ANGLE_LEG, ANGLE_T),
+                     (ANGLE_T, ANGLE_T), (ANGLE_T, ANGLE_LEG), (0, ANGLE_LEG)]
+    angle = cq.Workplane("XY").polyline(cross_section).close().extrude(ANGLE_LENGTH).val()
+    root = [edge for edge in angle.Edges()
+            if abs(edge.Center().x - ANGLE_T) < 1e-6 and abs(edge.Center().y - ANGLE_T) < 1e-6]
+    angle = angle.fillet(ANGLE_ROOT_R, root)
+    angle = angle.cut(
+        cylinder(ANGLE_OFFSET, -1, ANGLE_LENGTH / 2, METAL_M6, ANGLE_T + 2, (0, 1, 0)),
+        cylinder(-1, ANGLE_OFFSET, ANGLE_LENGTH / 2, METAL_M6, ANGLE_T + 2, (1, 0, 0)),
+    )
+    angle = angle.moved(placement(x=(0, 0, 1), normal=(0, 1, 0)))
+
+    cup = rounded_box(CUP_W, CUP_D, CUP_R, 0, CUP_H - FLANGE_T)
+    cup = cup.fuse(rounded_box(FLANGE_W, FLANGE_D, FLANGE_R, CUP_H - FLANGE_T, CUP_H))
+    well = rounded_box(WELL_W, WELL_D, WELL_R, WELL_FLOOR_Z, CUP_H + 1)
+    cup = cup.cut(well)
+    cup = cq.Workplane(obj=cup).edges(">Z").fillet(HANDLE_LIP_R).val()
+    for x, y in HANDLE_M5:
+        cup = cup.fuse(cylinder(x, y, WELL_FLOOR_Z - 0.5, POST_D,
+                                POST_SEAT_Z - WELL_FLOOR_Z + 0.5))
+    cup = cut_vertical(cup, HANDLE_M5, METAL_M5, -1, POST_SEAT_Z + 1)
+    cup = cut_vertical(cup, HANDLE_M5, GRIP_M5_CB_D, -1, GRIP_M5_CB_DEPTH)
+    cup = cut_vertical(cup, HANDLE_M6, METAL_M6, CUP_H - FLANGE_T - 1, CUP_H + 1)
+    sink_depth = (HANDLE_CS_D - METAL_M6) / 2
+    for x, y in HANDLE_M6:
+        cup = cup.cut(cq.Solid.makeCone(METAL_M6 / 2, HANDLE_CS_D / 2, sink_depth,
+                                       (x, y, CUP_H - sink_depth)))
+    cup = cup.clean()
+
+    profile = cq.Workplane("YZ", origin=(-GRIP_W / 2, 0, GRIP_H / 2))
+    grip = profile.ellipse(GRIP_D / 2, GRIP_H / 2).extrude(GRIP_W).val()
+    end_edges = [edge for edge in grip.Edges() if edge.BoundingBox().xlen < GEOMETRY_TOLERANCE]
+    grip = grip.fillet(GRIP_END_R, end_edges)
+    bearing_pads = [cylinder(x, y, 0, POST_D, 11.0) for x, y in HANDLE_M5]
+    grip = grip.fuse(*bearing_pads).clean()
+    grip = cut_vertical(grip, HANDLE_M5, GRIP_TAP_DRILL_D, -1, GRIP_TAP_DRILL_DEPTH)
+
+    ring = rounded_box(RING_W, RING_D, RING_R, 0, RING_T)
+    ring = ring.cut(rounded_box(CUP_W + 2 * RING_FIT, CUP_D + 2 * RING_FIT,
+                               CUP_R + RING_FIT, -1, RING_T + 1))
+    ring = cut_vertical(ring, HANDLE_M6, PVC_M6, -1, RING_T + 1)
+
+    return [
+        Part("P01", "Front", front, OUTER_WALL),
+        Part("P02", "Back", rear, OUTER_WALL),
+        Part("P03", "Left", flank, OUTER_WALL),
+        Part("P04", "Right", flank, OUTER_WALL),
+        Part("P05", "Top", top, OUTER_WALL),
+        Part("P06", "Base", bottom, BASE),
+        Part("P07", "Foot", foot, FEET),
+        Part("P08", "Corner_Angle", angle, METAL),
+        Part("P09", "Handle_Cup", cup, HANDLE),
+        Part("P10", "Handle_Grip", grip, HANDLE),
+        Part("P11", "Handle_Backing", ring, METAL),
+    ]
+
+
+def assemble(parts):
+    def instance(part_no, origin, x=(1, 0, 0), normal=(0, 0, 1), suffix=""):
+        part = parts[part_no - 1]
+        return Instance(part, part.key + suffix, placement(origin, x, normal))
+
+    frames = shell_frames()
+    installed = [Instance(part, part.key, frame) for part, frame in zip(parts[:6], frames, strict=True)]
+    for n, (x, y) in enumerate(FOOT_PLACES, 1):
+        installed.append(instance(7, (x - FOOT_W / 2, y + FOOT_D / 2, FOOT_HEIGHT),
+                                  (1, 0, 0), (0, 0, -1), f"_{n:02}"))
+
+    def angle_at(center, face_a, face_b, suffix):
+        # Mesh local X and Z point inward along the different bracket leaves.
+        axis = np.cross(face_b, face_a)
+        origin = tuple(np.array(center) - axis * (ANGLE_LENGTH / 2))
+        return instance(8, origin, face_a, face_b, "_" + suffix)
+
+    for end, y, y_dir in (("Front", BOARD, 1), ("Rear", DEPTH - BOARD, -1)):
+        for n, x in enumerate(WIDE_STATIONS, 1):
+            installed.append(angle_at((x, y, WALL_Z), (0, y_dir, 0), (0, 0, 1), f"Base_{end}_{n}"))
+    for side, x, x_dir in (("Left", BOARD, 1), ("Right", WIDTH - BOARD, -1)):
+        for n, y in enumerate(DEPTH_STATIONS, 1):
+            installed.append(angle_at((x, y, WALL_Z), (x_dir, 0, 0), (0, 0, 1), f"Base_{side}_{n}"))
+
+    cup_z = ROOF_Z - ROOF_POCKET_DEPTH + FLANGE_T - CUP_H
+    installed.extend([
+        instance(9, (*ROOF_CENTER, cup_z)),
+        instance(10, (*ROOF_CENTER, cup_z + POST_SEAT_Z)),
+        instance(11, (*ROOF_CENTER, ROOF_Z - BOARD - RING_T)),
+    ])
+    return installed
+
+
+def mesh_shape(shape, normalize=True):
+    verts, triangles = shape.tessellate(0.04, 0.08)
+    array = np.array([vertex.toTuple() for vertex in verts])
+    if normalize:
+        array -= array.min(axis=0)
+    array = np.round(array, 6)
+    unique, lookup = np.unique(array, axis=0, return_inverse=True)
+    faces = lookup[np.array(triangles)]
+    # A spherical blend can emit triangles with two vertices at the same pole.
+    a, b, c = faces.T
+    return unique, faces[(a != b) & (b != c) & (c != a)]
+
+
+def write_stl(path, meshes):
+    triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
+    with path.open("wb") as stream:
+        stream.write(b"PP-42 R03 | FULL SCALE | mm".ljust(80, b" "))
+        stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
+        for _, vertices, faces, offset in meshes:
+            points = vertices[faces] + np.asarray(offset)
+            normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
+            normals /= np.linalg.norm(normals, axis=1)[:, None]
+            output = np.zeros(len(faces), dtype=triangle_type)
+            output["normal"] = normals
+            output["points"] = points
+            stream.write(output.tobytes())
+
+
+def write_3mf(path, meshes):
+    # 3MF Core XML. Model objects carry local geometry and build items place them.
+    ns = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
+    root = ET.Element("model", {"xmlns": ns, "unit": "millimeter", "xml:lang": "en-US"})
+    ET.SubElement(root, "metadata", name="Title").text = path.stem
+    resources = ET.SubElement(root, "resources")
+    build = ET.SubElement(root, "build")
+    for index, (name, vertices, faces, offset) in enumerate(meshes, 1):
+        resource = ET.SubElement(resources, "object", id=str(index), type="model", name=name)
+        mesh = ET.SubElement(resource, "mesh")
+        vertex_list = ET.SubElement(mesh, "vertices")
+        for x, y, z in vertices:
+            ET.SubElement(vertex_list, "vertex", x=f"{x:.6f}", y=f"{y:.6f}", z=f"{z:.6f}")
+        triangle_list = ET.SubElement(mesh, "triangles")
+        for a, b, c in faces:
+            ET.SubElement(triangle_list, "triangle", v1=str(a), v2=str(b), v3=str(c))
+        item = ET.SubElement(build, "item", objectid=str(index))
+        if any(offset):
+            x, y, z = offset
+            item.set("transform", f"1 0 0 0 1 0 0 0 1 {x:.6f} {y:.6f} {z:.6f}")
+    with ZipFile(path, "w", ZIP_DEFLATED) as zf:
+        zf.writestr("3D/3dmodel.model", ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        zf.writestr("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+</Types>""")
+        zf.writestr("_rels/.rels", """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>""")
+
+
+def layout_parts(installed, meshes):
+    spacing = 25.0
+    left = spacing
+    column_width = WIDTH + spacing
+    layout = []
+    y = spacing
+    for row in range(0, 6, 2):
+        heights = []
+        for column in (0, 1):
+            instance = installed[row + column]
+            vertices, faces = meshes[instance.part.number]
+            layout.append((instance.name, vertices, faces, (left + column * column_width, y, 0)))
+            heights.append(vertices[:, 1].max())
+        y += max(heights) + spacing
+
+    x = left
+    height = 0.0
+    for instance in installed[6:]:
+        vertices, faces = meshes[instance.part.number]
+        width, depth = vertices.max(axis=0)[:2]
+        if x + width > left + 2 * column_width - spacing:
+            x = left
+            y += height + spacing
+            height = 0.0
+        layout.append((instance.name, vertices, faces, (x, y, 0)))
+        x += width + spacing
+        height = max(height, depth)
+    return layout
+
+
+def write_drill_map(path):
+    horizontal, broad, side = cabinet_patterns()
+    foot_holes = [(x + dx, y) for x, y in FOOT_PLACES for dx in FOOT_M6_DX]
+    patterns = [
+        ("P01", "exterior", broad, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P02", "exterior", broad, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P03", "exterior", side, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P04", "exterior", side, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P05", "exterior", shifted(HANDLE_M6, ROOF_CENTER), PVC_M6, "THRU", "C, M6 handle flange"),
+        ("P06", "interior", horizontal, PVC_M6, "THRU", "A, M6 wall-to-base"),
+        ("P06", "interior", foot_holes, PVC_M6, "THRU", "B, M6 feet"),
+        ("P06", "interior", foot_holes, FLOOR_CB_D, FLOOR_CB_DEPTH, "B, head and washer pocket"),
+        ("P07", "ground", [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX],
+         PVC_M6, "THRU", "B, M6 feet"),
+        ("P07", "ground", [(FOOT_W / 2 + dx, FOOT_D / 2) for dx in FOOT_M6_DX],
+         FOOT_CB_D, FOOT_CB_DEPTH, "B, washer and locknut pocket"),
+        ("P08", "each leaf, repeat", [(ANGLE_LENGTH / 2, ANGLE_OFFSET)],
+         METAL_M6, "THRU", "A, X from cut end, Y from outside heel"),
+        ("P09", "flange top", HANDLE_M6, METAL_M6, "THRU", f"C, M6, Ø{HANDLE_CS_D:.2f} × 90 degree CS on top"),
+        ("P09", "cup underside", HANDLE_M5, METAL_M5, "THRU", "D, M5 grip screws"),
+        ("P09", "cup underside", HANDLE_M5, GRIP_M5_CB_D, GRIP_M5_CB_DEPTH, "D, head pocket"),
+        ("P10", "grip underside", HANDLE_M5, GRIP_TAP_DRILL_D, GRIP_TAP_DRILL_DEPTH,
+         "D, tap M5 × 0.8-6H, 9 mm full thread minimum"),
+        ("P11", "either face", HANDLE_M6, PVC_M6, "THRU", "C, M6 handle backing"),
+    ]
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["part_id", "view_or_face", "x_mm", "y_mm", "diameter_mm", "depth_mm", "operation"])
+        for part, face, centers, dia, depth, op in patterns:
+            for x, y in sorted(centers):
+                writer.writerow([part, face, f"{x:.3f}", f"{y:.3f}", f"{dia:.2f}", depth, op])
+
+
+def write_joinery_map(path):
+    operations = {
+        part: [("integral tenon", "top edge", top_tenon_frames(WIDE_TENON_STATIONS)),
+               ("blind mortise", "interior face", corner_mortise_frames())]
+        for part in ("P01", "P02")
+    }
+    operations.update({
+        part: [("integral tenon", "top edge", top_tenon_frames(SIDE_TENON_STATIONS)),
+               ("integral tenon", "vertical end edges", corner_tenon_frames())]
+        for part in ("P03", "P04")
+    })
+    operations["P05"] = [("blind mortise", "underside", roof_mortise_frames())]
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["part_id", "feature", "face", "center_x_mm", "center_y_mm", "center_z_mm",
+                         "length_axis", "outward_face_normal", "length_mm", "width_mm",
+                         "projection_or_depth_mm"])
+        for part, features in operations.items():
+            for feature, face, frames in features:
+                dimensions = ((TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION) if feature == "integral tenon"
+                              else (MORTISE_LENGTH, MORTISE_WIDTH, MORTISE_DEPTH))
+                for frame in frames:
+                    transform = frame.wrapped.Transformation()
+                    coordinates = [f"{transform.Value(i, 4):.3f}" for i in range(1, 4)]
+                    axial = "XYZ"[max(range(3), key=lambda i: abs(transform.Value(i + 1, 1)))]
+                    normal_index = max(range(3), key=lambda i: abs(transform.Value(i + 1, 3)))
+                    outward = transform.Value(normal_index + 1, 3)
+                    if face == "underside":
+                        outward *= -1
+                    normal = ("+" if outward > 0 else "-") + "XYZ"[normal_index]
+                    writer.writerow([part, feature, face, *coordinates, axial, normal, *dimensions])
+
+
+def build(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    stl_dir = directory / "STL"
+    mf_dir = directory / "3MF"
+    stl_dir.mkdir(exist_ok=True)
+    mf_dir.mkdir(exist_ok=True)
+    parts = make_parts()
+    installed = assemble(parts)
+    meshes = {}
+    panel_count = len(shell_frames())
+    for index, part in enumerate(parts):
+        vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count)
+        # The individual boards retain their stock datums for the drill map.
+        # The combined layout uses each part's actual lower bounding corner.
+        meshes[part.number] = vertices - vertices.min(axis=0), faces
+        single = [(part.key, vertices, faces, (0, 0, 0))]
+        write_stl(stl_dir / f"{part.key}.stl", single)
+        write_3mf(mf_dir / f"{part.key}.3mf", single)
+    layout = layout_parts(installed, meshes)
+    write_stl(stl_dir / "All_Components_Flat.stl", layout)
+    write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
+    assembly = cq.Assembly(name="PP_42_R03")
+    for item in installed:
+        assembly.add(item.part.shape, loc=item.location, name=item.name,
+                     color=cq.Color(item.part.color))
+    assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
+    write_drill_map(directory / "Drill_Map_mm.csv")
+    write_joinery_map(directory / "Joinery_Map_mm.csv")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_directory", type=Path)
+    build(parser.parse_args().output_directory)

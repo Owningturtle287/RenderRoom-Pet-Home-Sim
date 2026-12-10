@@ -1,0 +1,378 @@
+import './style.css';
+import './icons.js';
+import { createScene, loadBuiltIn } from './scene.js';
+import { loadImport, modelStore } from './importer.js';
+import { clamp, mix, smooth, steps } from './sequence.js';
+
+const el = (id) => document.getElementById(id);
+const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
+const controls = document.querySelector('.controls');
+const stage = document.querySelector('.stage');
+const state = {
+  mode: 'exploded', amount: 0, timeline: 7, speed: 1, selected: '', isolated: '',
+  hardware: true, guides: true, manual: new Map(),
+};
+const reductions = matchMedia('(prefers-reduced-motion: reduce)');
+const localModels = new Map();
+const imported = new Map();
+let current = null;
+let activeId = 'pp42';
+let builtin;
+let runtime;
+let animation = null;
+let pendingFiles = [];
+let changeId = 0;
+let fitKey = 0;
+
+try {
+  runtime = createScene(ui.viewport, selectPart);
+} catch {
+  ui['load-state'].textContent = 'WebGL is unavailable. Open RenderRoom in a browser with hardware acceleration.';
+  controls.inert = true;
+  ui.upload.disabled = true;
+}
+
+function message(text) {
+  ui['load-state'].textContent = text;
+  ui['load-state'].hidden = !text;
+}
+
+function setPlayback(button, label, running) {
+  button.querySelector('span').textContent = running ? 'Pause' : label;
+  button.setAttribute('aria-label', running ? 'Pause animation' : label);
+}
+
+function updateScene() {
+  if (!current) return;
+  runtime.apply(state);
+}
+
+function updateUI() {
+  if (!current) return;
+  const sequence = state.mode === 'sequence';
+  const manual = state.mode === 'manual';
+  const name = state.selected;
+  const part = current.parts.find((item) => item.id === name);
+  ui.mode.value = state.mode;
+  ui['timeline-section'].hidden = manual;
+  ui['manual-section'].hidden = !manual;
+  ui['stage-detail'].hidden = !sequence;
+  ui.back.hidden = ui.next.hidden = !sequence;
+  ui['timeline-label'].textContent = sequence ? 'Build progress' : 'Separation';
+  ui.timeline.max = sequence ? 7 : 100;
+  ui.timeline.step = sequence ? .01 : 1;
+  ui.timeline.value = sequence ? state.timeline : Math.round(state.amount * 100);
+  const stepIndex = Math.ceil(clamp(state.timeline, 0, 7) - 1e-5);
+  ui['timeline-value'].value = sequence ? `${stepIndex} / 7` : `${Math.round(state.amount * 100)}%`;
+  if (sequence) {
+    ui['step-name'].textContent = steps[stepIndex][0];
+    ui['step-description'].textContent = steps[stepIndex][1];
+  }
+  const status = state.isolated ? part.label : sequence ? steps[stepIndex][0] :
+    manual ? `${state.manual.size} moved` : state.amount < .005 ? 'Assembled' : 'Exploded view';
+  ui['viewport-note'].lastElementChild.textContent = status;
+  setPlayback(ui.assemble, 'Assemble', animation?.button === 'assemble');
+  setPlayback(ui.disassemble, 'Disassemble', animation?.button === 'disassemble');
+  ui.back.disabled = state.timeline <= 0;
+  ui.next.disabled = state.timeline >= 7;
+  ui.isolate.disabled = !part;
+  ui.isolate.querySelector('span').textContent = state.isolated ? 'Exit isolate' : 'Isolate';
+  ui['show-all'].disabled = !part && !state.isolated;
+  ui['manual-toggle'].disabled = !part;
+  ui['manual-toggle'].textContent = !part ? 'Move selected part' : state.manual.has(part.id) ? 'Install selected part' : 'Move selected part out';
+  ui['part-info'].hidden = !part;
+  if (part) {
+    ui['part-spec'].textContent = part.spec || (current.builtIn ? `${part.label} · ${part.key}` : part.label);
+    ui['part-source'].hidden = !part.source;
+    if (part.source) ui['part-source'].href = part.source;
+  }
+  ui.part.value = name;
+}
+
+function laterFit(direction = ui.camera.value, room = false) {
+  const key = ++fitKey;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (key === fitKey) runtime.frame(direction, false, room);
+  }));
+}
+
+function selectPart(id) {
+  if (!current) return;
+  if (id !== state.selected && state.isolated) state.isolated = '';
+  state.selected = id;
+  updateScene();
+  updateUI();
+}
+
+function stop() {
+  animation = null;
+  updateUI();
+}
+
+function moveProgress(value, button = '') {
+  if (animation?.button === button && button) return stop();
+  state.isolated = '';
+  const field = state.mode === 'sequence' ? 'timeline' : 'amount';
+  if (reductions.matches || Math.abs(value - state[field]) < .0001) {
+    state[field] = value;
+    stop();
+    updateScene();
+    return;
+  }
+  animation = { field, from: state[field], to: value, button, elapsed: 0 };
+  if (field === 'timeline' && (value > 4 || state.timeline > 4)) laterFit(ui.camera.value, true);
+  if (field === 'amount' && value > .6) {
+    // Frame after the parts start moving so the separation remains visible.
+    const token = ++fitKey;
+    setTimeout(() => { if (fitKey === token && state.mode === 'exploded' && !state.isolated) runtime.frame(ui.camera.value); }, 425);
+  }
+  updateUI();
+}
+
+runtime?.tick((dt) => {
+  if (!animation) return;
+  const tween = animation;
+  const seconds = Math.abs(tween.to - tween.from) * (tween.field === 'timeline' ? 2.25 : 1.32);
+  tween.elapsed += dt * state.speed;
+  const progress = clamp(tween.elapsed / Math.max(seconds, .16));
+  state[tween.field] = mix(tween.from, tween.to, tween.field === 'amount' ? smooth(progress) : progress);
+  if (progress === 1) animation = null;
+  updateScene();
+  updateUI();
+});
+
+function showModel(model, id) {
+  current = model;
+  activeId = id;
+  animation = null;
+  Object.assign(state, { mode: 'exploded', amount: 0, timeline: 7, selected: '', isolated: '', manual: new Map() });
+  ui.camera.value = 'orbit';
+  ui.model.value = id;
+  ui['model-title'].textContent = model.title;
+  ui['model-meta'].textContent = model.builtIn ? 'PP42 / REVISION 03' : `LOCAL MODEL / ${model.format}`;
+  ui['manage-model'].hidden = model.builtIn;
+  ui['model-summary'].textContent = model.builtIn ? '25 modeled components · 122 hardware pieces' : `${model.parts.length} renderable ${model.parts.length === 1 ? 'part' : 'parts'}`;
+  ui['model-size'].textContent = model.builtIn ? '1066.8 × 711.2 × 802.64 mm' : 'Fitted to viewport';
+  ui['hardware-controls'].hidden = !model.builtIn;
+  ui.mode.querySelector('[value=sequence]').disabled = !model.builtIn;
+  const groups = new Map();
+  ui.part.replaceChildren(new Option('Whole assembly', ''));
+  for (const part of model.parts) {
+    if (!groups.has(part.group)) {
+      const group = document.createElement('optgroup');
+      group.label = part.group;
+      groups.set(part.group, group);
+      ui.part.append(group);
+    }
+    groups.get(part.group).append(new Option(part.label, part.id));
+  }
+  runtime.setModel(model);
+  updateScene();
+  updateUI();
+  laterFit();
+  controls.inert = false;
+  message('');
+}
+
+async function changeModel(id) {
+  if (!runtime || (id === activeId && current)) return;
+  const version = ++changeId;
+  const record = localModels.get(id);
+  controls.inert = true;
+  message(id === 'pp42' ? 'Loading R03 geometry…' : 'Opening model…');
+  try {
+    let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
+    if (!model) {
+      model = await loadImport(record);
+      imported.set(id, model);
+    }
+    if (version === changeId) showModel(model, id);
+  } catch (error) {
+    if (version !== changeId) return;
+    if (id === 'pp42') builtin = null;
+    ui.model.value = activeId;
+    controls.inert = !current;
+    message(error.message || 'This model could not be opened.');
+  }
+}
+
+function refreshModels() {
+  ui.model.replaceChildren(new Option('PP42 Pet Home', 'pp42'));
+  for (const {id, name} of localModels.values()) ui.model.add(new Option(name, id));
+  ui.model.value = activeId;
+}
+
+ui.model.addEventListener('change', () => changeModel(ui.model.value));
+ui.mode.addEventListener('change', () => {
+  if (!current) return;
+  stop();
+  state.mode = ui.mode.value;
+  state.isolated = '';
+  updateScene();
+  updateUI();
+  if (state.mode === 'sequence' && state.timeline < 6) laterFit(ui.camera.value, true);
+});
+ui.timeline.addEventListener('input', () => {
+  stop();
+  state.isolated = '';
+  const field = state.mode === 'sequence' ? 'timeline' : 'amount';
+  state[field] = ui.timeline.valueAsNumber / (field === 'amount' ? 100 : 1);
+  updateScene();
+  updateUI();
+});
+ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 7 : 0, 'assemble'));
+ui.disassemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 0 : 1, 'disassemble'));
+ui.back.addEventListener('click', () => moveProgress(Math.max(0, Math.ceil(state.timeline - 1e-5) - 1)));
+ui.next.addEventListener('click', () => moveProgress(Math.min(7, Math.floor(state.timeline + 1e-5) + 1)));
+ui.speed.addEventListener('change', () => {
+  state.speed = Number(ui.speed.value);
+  updateScene();
+});
+ui.part.addEventListener('change', () => selectPart(ui.part.value));
+ui.isolate.addEventListener('click', () => {
+  if (!state.selected) return;
+  state.isolated = state.isolated ? '' : state.selected;
+  updateScene();
+  updateUI();
+  laterFit();
+});
+ui['show-all'].addEventListener('click', () => {
+  const wasIsolated = Boolean(state.isolated);
+  state.isolated = '';
+  selectPart('');
+  if (wasIsolated) laterFit();
+});
+ui['manual-toggle'].addEventListener('click', () => {
+  if (!state.selected) return;
+  state.isolated = '';
+  if (state.manual.has(state.selected)) state.manual.delete(state.selected);
+  else state.manual.set(state.selected, 1);
+  updateScene();
+  updateUI();
+});
+for (const name of ['hardware', 'guides']) ui[name].addEventListener('change', () => {
+  state[name] = ui[name].checked;
+  updateScene();
+});
+ui.camera.addEventListener('change', () => runtime?.frame(ui.camera.value));
+ui.fit.addEventListener('click', () => runtime?.frame(ui.camera.value));
+ui.full.hidden = !stage.requestFullscreen;
+ui.full.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await stage.requestFullscreen();
+    laterFit();
+  } catch { message('Fullscreen is unavailable in this browser.'); }
+});
+ui.help.addEventListener('click', () => el('help-dialog').showModal());
+for (const button of document.querySelectorAll('dialog .close')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+
+function openImport(files = []) {
+  ui['import-form'].reset();
+  ui['import-status'].textContent = '';
+  pendingFiles = files;
+  if (files[0]) {
+    ui['model-name'].value = files[0].name.replace(/\.[^.]+$/, '').slice(0, 64);
+    ui['import-status'].textContent = `${files.length} dropped ${files.length === 1 ? 'file' : 'files'} ready`;
+  }
+  ui['model-files'].required = files.length === 0;
+  ui['import-dialog'].showModal();
+}
+ui.upload.addEventListener('click', () => openImport());
+ui['model-files'].addEventListener('change', () => {
+  pendingFiles = [...ui['model-files'].files];
+  if (!ui['model-name'].value && pendingFiles[0]) ui['model-name'].value = pendingFiles[0].name.replace(/\.[^.]+$/, '').slice(0, 64);
+});
+let dragDepth = 0;
+stage.addEventListener('dragenter', (event) => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  dragDepth++;
+  ui['drag-target'].hidden = false;
+});
+stage.addEventListener('dragover', (event) => event.preventDefault());
+stage.addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    ui['drag-target'].hidden = true;
+  }
+});
+stage.addEventListener('drop', (event) => {
+  event.preventDefault();
+  dragDepth = 0;
+  ui['drag-target'].hidden = true;
+  if (runtime && event.dataTransfer.files.length) openImport([...event.dataTransfer.files]);
+});
+ui['import-form'].addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = ui['model-name'].value.trim();
+  if (!name || !pendingFiles.length) {
+    ui['import-status'].textContent = 'Enter a name and choose a model file.';
+    return;
+  }
+  const record = { id: crypto.randomUUID(), name, files: pendingFiles };
+  const submit = event.submitter;
+  submit.disabled = true;
+  ui['import-status'].textContent = 'Reading model…';
+  try {
+    const model = await loadImport(record);
+    let saved = true;
+    try { await modelStore('put', record); } catch { saved = false; }
+    localModels.set(record.id, record);
+    imported.set(record.id, model);
+    refreshModels();
+    ++changeId;
+    showModel(model, record.id);
+    ui['import-dialog'].close();
+    if (!saved) message('Model opened for this session. Browser storage is unavailable.');
+  } catch (error) {
+    ui['import-status'].textContent = error.message || 'This file could not be imported.';
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+ui['manage-model'].addEventListener('click', () => {
+  ui.rename.value = localModels.get(activeId).name;
+  ui['manage-status'].textContent = '';
+  ui['manage-dialog'].showModal();
+});
+ui['manage-form'].addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = ui.rename.value.trim();
+  if (!name) return;
+  const record = { ...localModels.get(activeId), name };
+  let saved = true;
+  try { await modelStore('put', record); } catch { saved = false; }
+  localModels.set(activeId, record);
+  current.title = name;
+  ui['model-title'].textContent = name;
+  refreshModels();
+  ui['manage-dialog'].close();
+  if (!saved) message('Name updated for this session. Browser storage is unavailable.');
+});
+ui['remove-model'].addEventListener('click', async () => {
+  if (!confirm('Remove this imported model from this browser?')) return;
+  const id = activeId;
+  try { await modelStore('delete', id); } catch {
+    ui['manage-status'].textContent = 'Browser storage could not remove the model. Please try again.';
+    return;
+  }
+  imported.get(id)?.release();
+  imported.delete(id);
+  localModels.delete(id);
+  refreshModels();
+  ui['manage-dialog'].close();
+  changeModel('pp42');
+});
+
+modelStore('getAll').then((records) => {
+  for (const record of records) localModels.set(record.id, record);
+  refreshModels();
+}).catch(() => {});
+if (runtime) {
+  controls.inert = true;
+  changeModel('pp42');
+}

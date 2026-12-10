@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f1">
+  <meta name="description" content="An interactive assembly workbench for the PP42 R03 pet home.">
+  <title>RenderRoom · Assembly workbench</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" data-icon="box"></span><span>RenderRoom<small>ASSEMBLY WORKBENCH</small></span></div>
+    <div class="header-actions">
+      <label class="model-select"><span class="sr-only">Active model</span><select id="model"><option value="pp42">PP42 Pet Home</option></select></label>
+      <button id="upload" class="primary"><i data-icon="upload"></i><span>Import model</span></button>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <div><div id="model-meta" class="eyebrow">PP42 / REVISION 03</div><h1 id="model-title">Pet home</h1></div>
+      <div class="heading-tools">
+        <button id="manage-model" hidden>Manage model</button>
+        <button id="help" class="icon-button" title="Controls and formats" aria-label="Controls and formats" data-icon="help"></button>
+      </div>
+    </div>
+    <div class="workspace">
+      <section class="stage" aria-label="Interactive 3D viewport">
+        <div id="viewport"></div>
+        <div class="view-tools">
+          <label class="view-select"><span class="sr-only">Camera view</span><select id="camera"><option value="orbit">Perspective</option><option value="front">Front</option><option value="rear">Rear</option><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+          <button id="fit" class="icon-button" aria-label="Frame view" title="Frame view" data-icon="fit"></button>
+        </div>
+        <p class="stage-status" id="load-state" role="status">Loading R03 geometry…</p>
+        <div class="stage-footer">
+          <div id="viewport-note"><span class="status-dot"></span><span>Assembled</span></div>
+          <span class="orbit-hint">Drag to orbit <b>·</b> Scroll or pinch to zoom</span>
+          <button id="full" class="icon-button" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-icon="expand"></button>
+        </div>
+        <div id="drag-target" hidden>Drop a model and its companion files</div>
+      </section>
+      <aside class="controls" aria-label="Assembly controls">
+        <section>
+          <div class="section-title"><i data-icon="layers"></i><h2>Assembly</h2></div>
+          <label class="stack">Mode<select id="mode"><option value="exploded">Exploded view</option><option value="sequence">Assembly order</option><option value="manual">Manual</option></select></label>
+          <div class="timeline" id="timeline-section">
+            <div class="range-caption"><label id="timeline-label" for="timeline">Separation</label><output id="timeline-value">0%</output></div>
+            <input id="timeline" type="range" min="0" max="100" value="0" step="1">
+            <div id="stage-detail" hidden><strong id="step-name"></strong><p id="step-description"></p></div>
+            <div class="playback">
+              <button id="back" class="square" title="Previous step" aria-label="Previous step" data-icon="previous" hidden></button>
+              <button id="disassemble"><i data-icon="out"></i><span>Disassemble</span></button>
+              <button id="assemble" class="accent"><i data-icon="in"></i><span>Assemble</span></button>
+              <button id="next" class="square" title="Next step" aria-label="Next step" data-icon="next" hidden></button>
+            </div>
+          </div>
+          <div id="manual-section" hidden>
+            <p class="small-text">Select a part below or tap it in the viewport.</p>
+            <button id="manual-toggle" class="accent wide" disabled>Move selected part</button>
+          </div>
+          <div class="speed-row"><label for="speed">Animation speed</label><select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+        </section>
+        <section>
+          <div class="section-title"><i data-icon="cube"></i><h2>Parts</h2></div>
+          <label class="sr-only" for="part">Inspect a part</label>
+          <select id="part"><option value="">Whole assembly</option></select>
+          <div id="part-info" hidden><p id="part-spec"></p><a id="part-source" target="_blank" rel="noopener" hidden>Drawing or CAD source ↗</a></div>
+          <div class="parts-actions">
+            <button id="isolate" disabled><i data-icon="focus"></i><span>Isolate</span></button>
+            <button id="show-all" disabled>Show all</button>
+          </div>
+          <details id="hardware-controls">
+            <summary><span>Hardware and guides</span><i data-icon="chevron"></i></summary>
+            <div class="checks">
+              <label><input type="checkbox" id="hardware" checked>Show hardware</label>
+              <label><input type="checkbox" id="guides" checked>Show screw paths</label>
+              <p class="small-text">Select a screw to trace its insertion path.</p>
+            </div>
+          </details>
+        </section>
+      </aside>
+    </div>
+    <footer><span id="model-summary">25 modeled components · 122 fasteners and washers</span><span id="model-size">1066.8 × 711.2 × 802.64 mm</span></footer>
+  </main>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <div class="dialog-heading"><h2 id="import-title">Import model</h2><button type="button" class="close icon-button" aria-label="Close" data-icon="close"></button></div>
+      <label class="stack">Model name<input id="model-name" maxlength="64" placeholder="My model" required></label>
+      <label class="stack">File and any companion files<input id="model-files" type="file" multiple required></label>
+      <p class="small-text">STL, OBJ, GLB, glTF, PLY, FBX, 3MF, DAE, STEP, IGES and BREP. Select one model plus any companion files. Imports stay in this browser.</p>
+      <p id="import-status" role="status"></p>
+      <button type="submit" class="primary">Open model</button>
+    </form>
+  </dialog>
+  <dialog id="manage-dialog" aria-labelledby="manage-title">
+    <form id="manage-form">
+      <div class="dialog-heading"><h2 id="manage-title">Manage model</h2><button type="button" class="close icon-button" aria-label="Close" data-icon="close"></button></div>
+      <label class="stack">Model name<input id="rename" maxlength="64" required></label>
+      <p id="manage-status" role="status"></p>
+      <div class="parts-actions"><button type="submit" class="primary">Save name</button><button type="button" id="remove-model">Remove model</button></div>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-heading"><h2 id="help-title">Using the workbench</h2><button type="button" class="close icon-button" aria-label="Close" data-icon="close"></button></div>
+    <dl>
+      <dt>Move around</dt><dd>Drag to orbit. Scroll or pinch to zoom. Right-drag or use two fingers to pan.</dd>
+      <dt>Assembly modes</dt><dd>Exploded view separates all parts. Assembly order follows the R03 shop guide. Manual mode moves one selected part at a time.</dd>
+      <dt>Inspect hardware</dt><dd>Choose a screw in Parts and enable paths. Orange arrows point toward its seat. Use Isolate for a close-up.</dd>
+      <dt>Imported models</dt><dd>STL, OBJ, GLB, glTF, PLY, FBX, 3MF, DAE, STEP, IGES and BREP. Named meshes can be inspected or moved independently. Keep assets such as textures and glTF buffers together when choosing files.</dd>
+    </dl>
+  </dialog>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
