@@ -51,11 +51,11 @@ h1 { font-size: clamp(30px, 4vw, 43px); font-weight: 730; letter-spacing: -.055e
 }
 .part-marker.selected { z-index: 1; background: #a33c12; color: #fff; border-color: #fff5e8; }
 .playback-status {
-  position: absolute; top: 59px; left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 24px); pointer-events: none;
-  padding: 8px 16px; text-align: center; font-weight: 750; font-size: clamp(15px, 2vw, 19px); line-height: 1.25;
-  color: #1b3629; background: #fdfefbf5; border: 1px solid #b6c9bc; border-radius: 10px;
-  box-shadow: 0 3px 16px #25332b20;
+  position: absolute; top: calc(100% + 6px); left: 0;
+  width: max-content; max-width: min(265px, calc(100vw - 36px)); pointer-events: none;
+  padding: 5px 9px; font-weight: 760; font-size: 15px; line-height: 1.25;
+  color: #d31525; background: #fffffff5; border: 1px solid #ecd4d5; border-radius: 7px;
+  box-shadow: 0 2px 9px #25332b18;
 }
 .view-tools { position: absolute; display: flex; gap: 7px; left: 13px; top: 13px; }
 .view-select select, .stage .icon-button { min-height: 36px; height: 36px; background-color: #fdfefbdc; }
@@ -161,7 +161,6 @@ body.immersive-open { overflow: hidden; }
 .workspace.immersive { position: fixed; inset: 0; z-index: 30; display: block; background: #e4ece4; }
 .workspace.immersive .stage { position: absolute; inset: 0; height: 100%; margin: 0; border: 0; border-radius: 0; }
 .workspace.immersive .view-tools { left: max(13px, env(safe-area-inset-left)); top: max(13px, env(safe-area-inset-top)); }
-.workspace.immersive .playback-status { top: calc(max(13px, env(safe-area-inset-top)) + 47px); }
 .workspace.immersive .fullscreen-toggle { bottom: auto; right: max(13px, env(safe-area-inset-right)); top: max(13px, env(safe-area-inset-top)); }
 .workspace:not(.immersive) .quick-actions { display: none; }
 .quick-actions {
@@ -197,16 +196,10 @@ body.immersive-open { overflow: hidden; }
   .quick-actions { right: calc(max(13px, env(safe-area-inset-right)) + 51px); }
 }
 @media (max-width: 420px) {
-  .workspace.immersive .playback-status { top: calc(max(13px, env(safe-area-inset-top)) + 103px); }
+  .workspace.immersive .playback-status { max-width: calc(100vw - 147px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
   .quick-actions {
     top: calc(max(13px, env(safe-area-inset-top)) + 51px);
     right: max(13px, env(safe-area-inset-right));
   }
   .quick-actions summary { min-height: 44px; }
-}
-@media (min-width: 880px) {
-  .workspace.immersive .playback-status {
-    top: max(13px, env(safe-area-inset-top));
-    max-width: calc(100% - 470px);
-  }
 }

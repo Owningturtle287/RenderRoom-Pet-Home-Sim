@@ -1,20 +1,20 @@
 # <img src="public/icon-192.png" width="32" alt=""> RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R18 pet home. The roof has one continuous inset skirt. The upper rebates in the front, back and sides share the same rounded profile, with straight wall-to-wall laps below.
+A touch-friendly workbench for the full-size PP42 R19 pet home. The roof has one continuous inset skirt. The upper rebates in the front, back and sides share the same rounded profile, with straight wall-to-wall laps below.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
-- **Rear door grip** is part of the bottom pull rail. Reach just behind the header to grab it when the door is stowed overhead.
+- **Inside door grip** is a solid, shallow cup-shaped pull on the bottom rail. It is 190 mm wide and projects 24 mm. Reach behind its rounded lip when the door is stowed overhead.
 - **Doorway lead-in** adds an 8 mm × 45° inside header bevel where the pull rail turns under the roof.
 - **Back panel support** projects 38.1 mm (1.50 in) from the inside face, level with the side guides. Both ends have 6.35 mm (0.25 in) of clearance to the guides. The fully open door extends over this integral ledge.
 - **Door latches** lift 3.175 mm, slide 52 mm and drop into catches at both ends. The retracted tails project 12.7 mm inboard of the housings. The deeper jamb pockets stay centered in the 19.05 mm front panel. Operate each latch in the door controls, or both from fullscreen **Quick actions**. The open command releases and retracts any extended bolt before lifting the door.
 - **Fullscreen** fills the viewport with the assembly. Use **Quick actions** for the door and in-order playback. Click or swipe the bottom **Controls** tab for the full controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
 - **Edge outlines** trace part edges and seams. Use the outlined box beside the camera controls in the regular or fullscreen viewer.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R18 shop steps and keeps removed parts visible in their parked positions. Playback shows the current action at the top of the view and part numbers beside moving pieces. **Manual** moves one selected component independently.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R19 shop steps and keeps removed parts visible in their parked positions. Playback shows the current action in red under the camera dropdown. Identical moving parts share a part number and quantity, such as P28 ×10. **Manual** moves one selected component independently.
 - The Parts menu includes 36 fabricated components and 138 fastener pieces, including the 16 printable vent bolts and nuts. The selected component turns orange and displays its part number. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R18 assembly order
+## R19 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 

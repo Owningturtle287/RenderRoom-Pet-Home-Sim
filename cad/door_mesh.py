@@ -15,8 +15,8 @@ HALF_WEB = 2.0
 HALF_SHOULDER = 4.1
 RAIL_DEPTH = 6.8
 PULL_DEPTH = 17.8
-REAR_GRIP_LENGTH, REAR_GRIP_PROJECTION = 154.0, 40.0
-REAR_GRIP_FINGER_GAP, REAR_GRIP_CLEAR_SPAN = 28.0, 118.0
+REAR_GRIP_WIDTH, REAR_GRIP_PROJECTION = 190.0, 24.0
+REAR_GRIP_LIP, REAR_GRIP_ROOT_RIM = 41.5, 34.0
 TONGUE_ROOT = 684.0
 TONGUE_TIP = 672.0
 TONGUE_ROOT_THICKNESS = 6.8
@@ -68,24 +68,31 @@ def lattice_with_flexures(centers, rx, ry, rows):
     return lattice
 
 
+def rear_cup_outline(width, height, rim, depth):
+    """A shallow arch with a straight gripping edge, tangent at both ends."""
+    shoulder = ((.43, 0), (.479, 0), (.5, .07), (.5, .22))
+    crown = ((.5, .22), (.5, .57), (.27, 1), (0, 1))
+    left_crown = tuple((-x, y) for x, y in reversed(crown))
+    left_shoulder = tuple((-x, y) for x, y in reversed(shoulder))
+
+    def point(x, y):
+        return cq.Vector(WIDTH / 2 + width * x, rim - height * y, depth)
+
+    arch = [cq.Edge.makeBezier([point(x, y) for x, y in section])
+            for section in (shoulder, crown, left_crown, left_shoulder)]
+    return cq.Wire.assembleEdges([*arch, cq.Edge.makeLine(point(-.43, 0), point(.43, 0))])
+
+
 def rear_pull_grip():
-    """Rounded bridge and tapered roots on the inside of the bottom rail."""
-    middle, center_y = WIDTH / 2, 24.0
-    half_depth = (REAR_GRIP_PROJECTION - REAR_GRIP_FINGER_GAP) / 2
-    center_z = -(REAR_GRIP_FINGER_GAP + half_depth)
-    bar = (cq.Workplane("YZ", origin=(middle - REAR_GRIP_LENGTH / 2, center_y, center_z))
-           .ellipse(8.5, half_depth).extrude(REAR_GRIP_LENGTH)
-           .edges("<X or >X").fillet(2.25).val())
-    post_width = 18.0
-    post_offset = (REAR_GRIP_CLEAR_SPAN + post_width) / 2
-    posts = []
-    for offset in (-post_offset, post_offset):
-        posts.append(cq.Solid.makeLoft([
-            grip_outline(post_width, 16, 3, center_y, center_z - 1.25),
-            grip_outline(post_width, 16, 3, center_y, -8),
-            grip_outline(post_width + 4, 21, 4, center_y, 1.0),
-        ], ruled=True).translate((offset, 0, 0)))
-    return bar.fuse(*posts).clean()
+    """A solid cup-shaped pull with a hookable lip facing the back when stowed."""
+    return cq.Solid.makeLoft([
+        rear_cup_outline(REAR_GRIP_WIDTH, 28, REAR_GRIP_ROOT_RIM, 1),
+        rear_cup_outline(REAR_GRIP_WIDTH - 2, 31, 39, -5),
+        rear_cup_outline(REAR_GRIP_WIDTH - 18, 30, REAR_GRIP_LIP, -11),
+        rear_cup_outline(REAR_GRIP_WIDTH - 46, 24, REAR_GRIP_LIP - 1, -18),
+        rear_cup_outline(REAR_GRIP_WIDTH - 88, 15, REAR_GRIP_LIP - 4, -22),
+        rear_cup_outline(REAR_GRIP_WIDTH - 122, 7, REAR_GRIP_LIP - 8, -REAR_GRIP_PROJECTION),
+    ])
 
 
 def pull_rail_cad():
@@ -177,7 +184,7 @@ def shape_mesh():
     rail = (rail_as_mesh() + tapered_tongue()).translate((wing, 0, 0))
     door = (rail + lattice).as_original().simplify(0.002).remove_degenerates()
     assert door.status() == manifold.Error.NoError
-    assert len(door.decompose()) == 1 and door.genus() == len(centers) + 5, door.genus() - len(centers)
+    assert len(door.decompose()) == 1 and door.genus() == len(centers) + 4, door.genus() - len(centers)
     flat = door.rotate((90, 0, 0)).translate((0, 0, TONGUE_LENGTH))
     mesh = flat.to_mesh64()
     return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)

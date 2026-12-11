@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r18/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r19/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R18 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R19 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -143,6 +143,7 @@ export function createScene(host, labels, onPick) {
   });
 
   let entries = [];
+  const markerGroups = new Map();
   let activeCamera = 'orbit';
   let move = null;
   let lastGuideKey = '';
@@ -258,6 +259,7 @@ export function createScene(host, labels, onPick) {
     }
     root.clear();
     labels.replaceChildren();
+    markerGroups.clear();
     previousDoorDistance = doorDistance = 0;
     doorPath = model.door && doorMetres(model.door);
     doorPart = model.parts.find(part => part.door);
@@ -291,19 +293,24 @@ export function createScene(host, labels, onPick) {
       const moveDoor = curtainRest ? mountCurtain(visual, model.door) : null;
       moveDoor?.(0);
       const latchPose = part.latch && {offset: new T.Vector3(), applied: new T.Vector3(), angle: 0};
-      const marker = model.builtIn && part.key ? document.createElement('span') : null;
       const anchor = new T.Vector3();
-      if (marker) {
-        marker.className = 'part-marker';
-        marker.textContent = marker.dataset.partNumber = part.key;
-        marker.hidden = true;
-        labels.append(marker);
-        node.worldToLocal(new T.Box3().setFromObject(node).getCenter(anchor));
-      }
-      return { part, node, visual, moveDoor, curtainRest, doorDimensions: model.door, latchPose,
-        marker, anchor, moving: false, lastAmount: 0,
+      const entry = { part, node, visual, moveDoor, curtainRest, doorDimensions: model.door, latchPose,
+        anchor, moving: false, lastAmount: 0,
         guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
         rest: node.quaternion.clone(), parked: parkPosition(part, axis), highlight, surfaceMaterials, selected: false };
+      if (model.builtIn && part.key) {
+        if (!markerGroups.has(part.key)) {
+          const marker = document.createElement('span');
+          marker.className = 'part-marker';
+          marker.dataset.partNumber = part.key;
+          marker.hidden = true;
+          labels.append(marker);
+          markerGroups.set(part.key, { marker, members: [] });
+        }
+        markerGroups.get(part.key).members.push(entry);
+        node.worldToLocal(new T.Box3().setFromObject(node).getCenter(anchor));
+      }
+      return entry;
     });
     restingBounds.makeEmpty();
     restingBounds.setFromObject(root);
@@ -385,7 +392,6 @@ export function createScene(host, labels, onPick) {
       const selected = state.selected === part.id;
       if (selected !== entry.selected) {
         entry.selected = selected;
-        entry.marker?.classList.toggle('selected', selected);
         for (const {material, color, emissive, intensity, metalness} of entry.highlight) {
           if (color) material.color.copy(color);
           if (emissive) material.emissive.copy(emissive);
@@ -400,47 +406,59 @@ export function createScene(host, labels, onPick) {
     }
   }
 
-  const labelOffsets = [[0, 0], [0, -20], [38, 0], [-38, 0], [0, 20], [38, -20], [-38, -20], [38, 20], [-38, 20]];
+  const labelOffsets = [[0, 0], [0, -20], [50, 0], [-50, 0], [0, 20], [50, -20], [-50, -20], [50, 20], [-50, 20]];
+
+  function markerPoint({anchor, node, visual, moveDoor}) {
+    if (moveDoor) visual.geometry.boundingBox.getCenter(projected).applyMatrix4(visual.matrixWorld);
+    else projected.copy(anchor).applyMatrix4(node.matrixWorld);
+    if (sectionActive && cutPlane.distanceToPoint(projected) < 0) return null;
+    projected.project(camera);
+    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) return null;
+    return [
+      Math.round((projected.x + 1) * viewportWidth / 2) + 10,
+      Math.round((1 - projected.y) * viewportHeight / 2) - 12,
+    ];
+  }
+
   function updateMarkers() {
     const positioned = [];
-    for (const entry of entries) {
-      if (!entry.marker) continue;
-      if (!entry.node.visible || (!entry.moving && !entry.selected)) {
-        entry.marker.hidden = true;
+    for (const [key, {marker, members}] of markerGroups) {
+      const moving = members.filter(entry => entry.moving && entry.node.visible);
+      const inView = moving.map(markerPoint).filter(Boolean);
+      const selected = members.find(entry => entry.selected && entry.node.visible);
+      const selectedPoint = selected && markerPoint(selected);
+      let anchor = selectedPoint && (!inView.length || selected.moving) ? selectedPoint : null;
+      const emphasized = Boolean(anchor);
+      if (!anchor && inView.length) {
+        const x = inView.reduce((sum, point) => sum + point[0], 0) / inView.length;
+        const y = inView.reduce((sum, point) => sum + point[1], 0) / inView.length;
+        const distance = (point) => (point[0] - x) ** 2 + (point[1] - y) ** 2;
+        anchor = inView.reduce((best, point) => distance(point) < distance(best) ? point : best);
+      }
+      if (!anchor) {
+        marker.hidden = true;
         continue;
       }
-      const {anchor, node, visual, moveDoor} = entry;
-      if (moveDoor) visual.geometry.boundingBox.getCenter(projected).applyMatrix4(visual.matrixWorld);
-      else projected.copy(anchor).applyMatrix4(node.matrixWorld);
-      if (sectionActive && cutPlane.distanceToPoint(projected) < 0) {
-        entry.marker.hidden = true;
-        continue;
-      }
-      projected.project(camera);
-      if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) {
-        entry.marker.hidden = true;
-        continue;
-      }
-      const point = {
-        marker: entry.marker,
-        x: Math.round((projected.x + 1) * viewportWidth / 2) + 10,
-        y: Math.round((1 - projected.y) * viewportHeight / 2) - 12,
-      };
-      if (entry.selected) positioned.unshift(point);
-      else positioned.push(point);
+      const count = inView.length ? moving.length : 1;
+      const label = count > 1 ? `${key} ×${count}` : key;
+      if (marker.textContent !== label) marker.textContent = label;
+      marker.classList.toggle('selected', emphasized);
+      const position = {marker, anchor, halfWidth: count > 1 ? 25 : 18};
+      if (emphasized) positioned.unshift(position);
+      else positioned.push(position);
     }
     const occupied = [];
-    for (const {marker, x, y} of positioned) {
+    for (const {marker, anchor: [x, y], halfWidth} of positioned) {
       let position;
       for (const [dx, dy] of labelOffsets) {
-        const left = T.MathUtils.clamp(x + dx, 18, viewportWidth - 18);
+        const left = T.MathUtils.clamp(x + dx, halfWidth, viewportWidth - halfWidth);
         const top = T.MathUtils.clamp(y + dy, 12, viewportHeight - 12);
         position ??= [left, top];
-        if (occupied.some(([ox, oy]) => Math.abs(left - ox) < 36 && Math.abs(top - oy) < 19)) continue;
+        if (occupied.some(([ox, oy, half]) => Math.abs(left - ox) < halfWidth + half && Math.abs(top - oy) < 19)) continue;
         position = [left, top];
         break;
       }
-      occupied.push(position);
+      occupied.push([...position, halfWidth]);
       marker.style.transform = `translate(${position[0]}px, ${position[1]}px) translate(-50%, -50%)`;
       marker.hidden = false;
     }
