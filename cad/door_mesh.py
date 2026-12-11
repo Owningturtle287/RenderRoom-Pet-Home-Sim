@@ -4,6 +4,7 @@ import cadquery as cq
 import numpy as np
 
 from door_system import DOOR_HEIGHT, DOOR_WIDTH, FIRST_HINGE, FLEX_HALF, RAIL_HEIGHT, TONGUE_LENGTH
+from door_latches import guide_pair
 from mesh_tools import diamond_outline, manifold, STL_FACET
 from screen_profile import WIDTH, grip_outline, holes, outline as cad_outline
 
@@ -106,6 +107,7 @@ def pull_rail_cad():
     mouth = [edge for edge in rail.Edges() if is_mouth(edge)]
     assert len(mouth) == 8, len(mouth)
     rail = rail.fillet(0.85, mouth).clean()
+    rail = rail.fuse(*guide_pair()).clean()
     assert rail.isValid() and len(rail.Solids()) == 1
     assert rail.isInside((middle, 46.8 * .77, 17.3))
     assert not rail.isInside((middle, 46.8 * .77, 11))
@@ -153,7 +155,7 @@ def shape_mesh():
     rail = (rail_as_mesh() + tapered_tongue()).translate((wing, 0, 0))
     door = (rail + lattice).as_original().simplify(0.002).remove_degenerates()
     assert door.status() == manifold.Error.NoError
-    assert len(door.decompose()) == 1 and door.genus() == len(centers)
+    assert len(door.decompose()) == 1 and door.genus() == len(centers) + 4, door.genus() - len(centers)
     flat = door.rotate((90, 0, 0)).translate((0, 0, TONGUE_LENGTH))
     mesh = flat.to_mesh64()
     return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)

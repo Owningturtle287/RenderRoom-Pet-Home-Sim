@@ -1,9 +1,23 @@
 import { Box3, Sphere } from 'three';
 
+export function curtainFrame({y, top, radius, knee, vertical, curveEnd}, station, target) {
+  if (station <= vertical) return Object.assign(target, {y, z: knee + station - vertical, c: 1, s: 0});
+  if (station >= curveEnd) {
+    return Object.assign(target, {y: y + radius + station - curveEnd, z: top, c: 0, s: 1});
+  }
+  const angle = (station - vertical) / radius;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return Object.assign(target, {y: y + radius * (1 - c), z: knee + radius * s, c, s});
+}
+
+export function doorMetres(dimensions) {
+  return Object.fromEntries(Object.entries(dimensions).filter(([name]) => name !== 'hinges')
+    .map(([name, value]) => [name, value / 1000]));
+}
+
 export function mountCurtain(mesh, dimensions) {
-  const {y, top, radius, knee, vertical, curveEnd, pivot, height, flex} = Object.fromEntries(
-    Object.entries(dimensions).filter(([name]) => name !== 'hinges').map(([name, value]) => [name, value / 1000]),
-  );
+  const path = doorMetres(dimensions);
+  const {pivot, height, flex} = path;
   const hinges = dimensions.hinges.map(value => value / 1000);
   const centers = [pivot];
   for (let i = 1; i < hinges.length; i++) centers.push((hinges[i - 1] + hinges[i]) / 2);
@@ -38,22 +52,10 @@ export function mountCurtain(mesh, dimensions) {
     maxX = Math.max(maxX, rest[i]);
   }
 
-  function section(station, target) {
-    if (station <= vertical) {
-      Object.assign(target, {y, z: knee + station - vertical, c: 1, s: 0});
-    } else if (station >= curveEnd) {
-      Object.assign(target, {y: y + radius + station - curveEnd, z: top, c: 0, s: 1});
-    } else {
-      const angle = (station - vertical) / radius;
-      const c = Math.cos(angle), s = Math.sin(angle);
-      Object.assign(target, {y: y + radius * (1 - c), z: knee + radius * s, c, s});
-    }
-  }
-
   return (travel) => {
     if (travel === previous) return;
     previous = travel;
-    for (let i = 0; i < centers.length; i++) section(centers[i] + travel, frame[i]);
+    for (let i = 0; i < centers.length; i++) curtainFrame(path, centers[i] + travel, frame[i]);
     let minY = Infinity, minZ = Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let vertex = 0, i = 0; i < points.length; vertex++, i += 3) {
       const band = bands[vertex];

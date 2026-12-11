@@ -3,10 +3,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mix, sequencePose, smooth } from './sequence.js';
-import { mountCurtain } from './door.js';
+import { curtainFrame, doorMetres, mountCurtain } from './door.js';
 
 const vector = (values) => new T.Vector3(...values);
 const zUp = new T.Vector3(0, 0, 1);
+const xAxis = new T.Vector3(1, 0, 0);
 const views = {
   orbit: [1.35, -2.35, 1.38],
   front: [0, -1, .015],
@@ -18,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r12/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r13/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R12 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R13 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -155,6 +156,9 @@ export function createScene(host, onPick) {
   const cutPlane = new T.Plane();
   const clippingPlanes = [cutPlane];
   let sectionActive = false;
+  let doorPath;
+  let doorPart;
+  const pullFrame = {};
 
   new ResizeObserver(() => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -207,6 +211,8 @@ export function createScene(host, onPick) {
       }
     });
     root.clear();
+    doorPath = model.door && doorMetres(model.door);
+    doorPart = model.parts.find(part => part.door);
     entries = model.parts.map((part) => {
       const node = new T.Group();
       const axis = vector(part.z ?? [0,0,1]);
@@ -230,7 +236,8 @@ export function createScene(host, onPick) {
       root.add(node);
       const moveDoor = part.door && model.door ? mountCurtain(part.visual, model.door) : null;
       moveDoor?.(0);
-      return { part, node, moveDoor, doorDimensions: model.door, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
+      const latchPose = part.latch && {offset: new T.Vector3(), applied: new T.Vector3(), angle: 0};
+      return { part, node, moveDoor, latchPose, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
         rest: node.quaternion.clone(), parked: parkPosition(part, axis), highlight, surfaceMaterials, selected: false };
     });
     restingBounds.makeEmpty();
@@ -280,17 +287,27 @@ export function createScene(host, onPick) {
 
   function apply(nextState) {
     state = nextState;
+    const sequence = state.mode === 'sequence' && !state.isolated;
+    const installing = sequence && state.timeline < 1;
+    const distance = !doorPath ? 0 : installing
+      ? (doorPath.travel + doorPath.height) * sequencePose(doorPart, state.timeline).amount
+      : doorPath.travel * (state.doorReady ? state.doorPosition : 0);
+    if (doorPath) curtainFrame(doorPath, doorPath.pivot + distance, pullFrame);
     for (const entry of entries) {
       const {part} = entry;
       let pose = { amount: 0, lift: 0, slide: 0, parking: 0 };
-      if (state.mode === 'sequence' && !state.isolated) pose = sequencePose(part, state.timeline);
+      if (sequence) pose = sequencePose(part, state.timeline);
       if (state.mode === 'exploded' && !state.isolated) pose.amount = state.amount;
       if (state.mode === 'manual' && !state.isolated) pose.amount = state.manual.get(part.id) ?? 0;
-      if (entry.moveDoor) {
-        const {travel, height} = entry.doorDimensions;
-        const installing = state.mode === 'sequence' && !state.isolated && state.timeline < 1;
-        const distance = installing ? (travel + height) * pose.amount : travel * (state.doorReady ? state.doorPosition : 0);
-        entry.moveDoor(distance / 1000);
+      entry.moveDoor?.(distance);
+      if (entry.latchPose) {
+        const {y, z, c, s} = pullFrame;
+        const arm = part.p.z - doorPath.bottom - doorPath.pivot;
+        const onRail = 1 - pose.parking;
+        const extension = state.latches[part.latch < 0 ? 0 : 1];
+        entry.latchPose.offset.set(part.latch / 1000 * extension,
+          onRail * (y + arm * s - part.p.y), onRail * (z + arm * c - part.p.z));
+        entry.latchPose.angle = -Math.atan2(s, c) * onRail;
       }
       entry.pose = pose;
       const show = (!state.isolated || state.isolated === part.id) &&
@@ -356,14 +373,20 @@ export function createScene(host, onPick) {
     renderCallback(dt, elapsed);
     const follow = isReduced.matches ? 1 : 1 - Math.exp(-dt * (state.mode === 'manual' ? 8.5 * (state.speed || 1) : 24));
     for (const entry of entries) {
-      const {node, part, pose, rest} = entry;
+      const {node, part, pose, rest, latchPose} = entry;
       if (!pose) continue;
       targetPosition(entry, pose, state.mode === 'sequence', poseTarget);
+      if (latchPose) node.position.sub(latchPose.applied);
       if (node.visible) node.position.lerp(poseTarget, follow);
       else node.position.copy(poseTarget);
       if (part.route === 'screw') {
         turn.setFromAxisAngle(zUp, 4 * Math.PI * pose.amount);
         node.quaternion.copy(rest).multiply(turn);
+      } else if (latchPose) {
+        node.position.add(latchPose.offset);
+        latchPose.applied.copy(latchPose.offset);
+        turn.setFromAxisAngle(xAxis, latchPose.angle);
+        node.quaternion.copy(turn).multiply(rest);
       }
     }
     aimGuides();

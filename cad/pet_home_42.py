@@ -1,4 +1,4 @@
-"""PP-42 R12. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R13. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -19,6 +19,7 @@ import cadquery as cq
 import numpy as np
 
 import door_system as track
+import door_latches as latch
 import fittings as fit
 from mesh_tools import simplify_mesh
 
@@ -479,7 +480,8 @@ def make_parts():
     rear = add_integral_l_tabs(rear, L_WIDE_STATIONS)
     front_frame, _, left_frame, right_frame, _, _ = shell_frames()
     receiver = track.sill_receiver(WIDTH, BOARD).moved(front_frame.inverse)
-    front = front.fuse(receiver).clean()
+    pockets = [pocket.moved(front_frame.inverse) for pocket in latch.pocket_pair(WIDTH)]
+    front = front.fuse(receiver).cut(*pockets).clean()
 
     side_center = (SIDE_D / 2, WALL_H / 2)
     rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
@@ -595,6 +597,8 @@ def make_parts():
              fitted=fit.roof_cap(SHELL_R, ROOF_FROM_EDGE, fitted=True)),
         Part("P29", "Soft_Handle_Screw_Cap", fit.handle_cap(hex_socket), HANDLE,
              fitted=fit.handle_cap(hex_socket, fitted=True)),
+        Part("P30", "Flat_Door_Bolt", latch.bolt(), SCREEN),
+        Part("P31", "Door_Bolt_Thumb_Tab", latch.thumb(), HANDLE),
     ]
 
 
@@ -608,7 +612,7 @@ def component_mesh(number, detailed=True):
     raise ValueError(number)
 
 
-def assemble(parts):
+def assemble(parts, locked=True):
     by_number = {int(part.number[1:]): part for part in parts}
 
     def instance(part_no, origin, x=(1, 0, 0), normal=(0, 0, 1), suffix=""):
@@ -682,6 +686,11 @@ def assemble(parts):
         installed.append(instance(28, (x, y, ROOF_Z), x=inward, suffix=f"_{n:02}"))
     for n, (x, y) in enumerate(shifted(HANDLE_M6, ROOF_CENTER), 1):
         installed.append(instance(29, (x, y, cup_z + CUP_H), suffix=f"_{n:02}"))
+    extension = latch.STROKE if locked else 0
+    latch_z = track.ORIGINAL_BODY_BOTTOM + latch.RAIL_H
+    for side, x in zip(("Left", "Right"), latch.thumb_centers(WIDTH, extension), strict=True):
+        for part_no in (30, 31):
+            installed.append(instance(part_no, (x, track.PATH_Y, latch_z), normal=(0, -1, 0), suffix=f"_{side}"))
     return installed
 
 
@@ -702,7 +711,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=.04, angula
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R12 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R13 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -927,12 +936,12 @@ def build(directory):
                 assembly_meshes[part.number] = plate_vertices, plate_faces
         # The individual boards retain their stock datums for the drill map.
         # The combined layout uses each part's actual lower bounding corner.
-        if part.number == "P26":
+        if part.number in ("P26", "P31"):
             vertices = vertices * (1, -1, -1)
             plate_vertices = plate_vertices * (1, -1, -1)
         meshes[part.number] = vertices - vertices.min(axis=0), faces
         plate_meshes[part.number] = plate_vertices - plate_vertices.min(axis=0), plate_faces
-        printable = vertices - vertices.min(axis=0) if part.shape is None else vertices
+        printable = vertices - vertices.min(axis=0) if part.shape is None or part.number == "P31" else vertices
         single = [(part.key, printable, faces, (0, 0, 0))]
         write_stl(stl_dir / f"{part.key}.stl", single)
         write_3mf(mf_dir / f"{part.key}.3mf", single)
@@ -949,9 +958,9 @@ def build(directory):
     # the consolidated STL so it opens on systems with smaller mesh budgets.
     plate_meshes["P08"] = simplify_mesh(flat, door_faces, .18)
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
-    write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, " | 48 PRINTED PARTS - FLAT")
+    write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R12_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R13_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -971,7 +980,7 @@ def build(directory):
                                                tolerance=.18)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R12.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R13.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

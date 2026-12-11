@@ -1,4 +1,4 @@
-"""Export the PP42 R12 assembly and playback datums."""
+"""Export the PP42 R13 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -12,10 +12,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 from door_mesh import animation_mesh, hinge_stations, shape_mesh
+from door_latches import STROKE
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R12"
+REVISION = "R13"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -88,6 +89,15 @@ def component_record(item):
     x_axis = [transform.Value(i, 1) for i in (1, 2, 3)]
     z_axis = [transform.Value(i, 3) for i in (1, 2, 3)]
     record = dict(id=item.name, key=key, p=origin, x=x_axis, z=z_axis, hardware=item.part.hardware)
+    if key in ("P30", "P31"):
+        side = suffix
+        outward = -1 if side == "Left" else 1
+        tab = key == "P31"
+        spread = (0, -55, 55) if tab else (outward * 115, 0, 0)
+        window = (.39, .455) if tab else (.28, .39)
+        return record | dict(label=f"{side} {'thumb tab' if tab else 'flat sliding bolt'}", group="Door latches",
+                             spec="Flexible snap-in thumb tab" if tab else "Flat 12 × 4.8 mm section · 52 mm travel",
+                             latch=outward * STROKE, spread=spread, approach=spread, window=window, track="wall")
     if key in ("P25", "P26", "P27", "P28", "P29"):
         direction = z_axis if key != "P27" else [-x for x in z_axis]
         if key == "P25":
@@ -140,11 +150,11 @@ def build(destination):
     destination = destination / REVISION.lower()
     destination.mkdir(parents=True, exist_ok=True)
     parts = cad.make_parts()
-    installed = cad.assemble(parts)
+    installed = cad.assemble(parts, locked=False)
     records = [component_record(item) for item in installed]
-    assert len(installed) == len({entry["id"] for entry in records}) == 169
+    assert len(installed) == len({entry["id"] for entry in records}) == 173
     assert all(part.shape.isValid() for part in parts if part.shape is not None)
-    assert sum(not part.part.hardware for part in installed) == 31
+    assert sum(not part.part.hardware for part in installed) == 35
     assert Counter(record["route"] for record in records if record.get("route")) == {"screw": 54, "insert": 10}
     for part in parts:
         path = destination / f"{part.number}.glb"
@@ -164,7 +174,7 @@ def build(destination):
     manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, capped_height], parts=records,
                     door=travel_spec(hinge_stations()))
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"{REVISION}: 32 fabricated components, 138 hardware pieces, {len(parts) + 1} shared meshes")
+    print(f"{REVISION}: 36 fabricated components, 138 hardware pieces, {len(parts) + 1} shared meshes")
 
 
 def export_indexed(path, vertices, faces):
