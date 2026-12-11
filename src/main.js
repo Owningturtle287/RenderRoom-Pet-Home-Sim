@@ -2,7 +2,7 @@ import './style.css';
 import './icons.js';
 import { createScene, loadBuiltIn } from './scene.js';
 import { loadImport, modelStore } from './importer.js';
-import { clamp, mix, smooth, steps, finalStep } from './sequence.js';
+import { clamp, mix, smooth, latchTravel, steps, finalStep } from './sequence.js';
 import { connectSection } from './section.js';
 
 const el = (id) => document.getElementById(id);
@@ -11,7 +11,8 @@ const controls = document.querySelector('.controls');
 const stage = document.querySelector('.stage');
 const state = {
   mode: 'exploded', amount: 0, timeline: finalStep, speed: 1, selected: '', isolated: '',
-  hardware: true, guides: true, manual: new Map(), doorPosition: 0, doorReady: false, latches: [0, 0],
+  hardware: true, guides: true, manual: new Map(), doorPosition: 0, doorReady: false,
+  latches: [0, 0], latchLift: [0, 0],
 };
 const reductions = matchMedia('(prefers-reduced-motion: reduce)');
 const localModels = new Map();
@@ -56,6 +57,7 @@ function updateScene() {
     doorAnimation = latchAnimation = null;
     openingAfterUnlock = false;
     state.latches = [0, 0];
+    state.latchLift = [0, 0];
   }
   runtime.apply(state);
 }
@@ -127,8 +129,7 @@ function updateUI() {
   const opening = Math.round(100 * state.doorPosition);
   ui['door-position'].value = opening;
   ui['door-value'].value = opening === 0 ? 'Closed' : opening === 100 ? 'Open' : `${opening}% open`;
-  ui['door-position'].disabled = !state.doorReady || openingAfterUnlock || state.latches.some(position => position > 0) ||
-    latchDestinations().some(position => position > 0);
+  ui['door-position'].disabled = !state.doorReady || Boolean(latchAnimation) || state.latches.some(Boolean);
   ui['door-open'].disabled = !state.doorReady || opening === 100;
   ui['door-close'].disabled = !state.doorReady || opening === 0;
   ui['quick-actions'].hidden = !current.builtIn;
@@ -214,8 +215,10 @@ runtime?.tick((dt, elapsed) => {
   if (latchAnimation) {
     const tween = latchAnimation;
     tween.elapsed += elapsed * state.speed;
-    const progress = clamp(tween.elapsed / .48);
-    state.latches = tween.from.map((start, index) => mix(start, tween.to[index], smooth(progress)));
+    const progress = clamp(tween.elapsed / .72);
+    const poses = tween.from.map((start, index) => latchTravel(start, tween.lift[index], tween.to[index], progress));
+    state.latches = poses.map(pose => pose.position);
+    state.latchLift = poses.map(pose => pose.lift);
     if (progress === 1) {
       latchAnimation = null;
       if (openingAfterUnlock) operateDoor(1);
@@ -229,14 +232,15 @@ function slideLatches(to) {
   if (reductions.matches) {
     latchAnimation = null;
     state.latches = to;
+    state.latchLift = [0, 0];
     updateScene();
-  } else latchAnimation = { from: state.latches, to, elapsed: 0 };
+  } else latchAnimation = { from: state.latches, lift: state.latchLift, to, elapsed: 0 };
   updateUI();
 }
 
 function operateDoor(target) {
   if (!state.doorReady) return;
-  if (target > 0 && (state.latches.some(position => position > 0) || latchDestinations().some(Boolean))) {
+  if (target > 0 && (latchAnimation || state.latches.some(Boolean))) {
     openingAfterUnlock = !reductions.matches;
     slideLatches([0, 0]);
     if (openingAfterUnlock) return;
@@ -278,7 +282,7 @@ function showModel(model, id) {
   doorAnimation = latchAnimation = null;
   openingAfterUnlock = false;
   Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map(),
-    doorPosition: 0, latches: [0, 0] });
+    doorPosition: 0, latches: [0, 0], latchLift: [0, 0] });
   ui.camera.value = 'orbit';
   ui.model.value = id;
   ui['model-title'].textContent = model.title;
@@ -314,7 +318,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R14 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R15 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {

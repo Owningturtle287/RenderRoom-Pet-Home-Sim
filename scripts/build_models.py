@@ -1,4 +1,4 @@
-"""Export the PP42 R14 assembly and playback datums."""
+"""Export the PP42 R15 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -12,11 +12,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 from door_mesh import animation_mesh, hinge_stations, shape_mesh
-from door_latches import STROKE
+from door_latches import DROP, STROKE
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R14"
+REVISION = "R15"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -96,8 +96,8 @@ def component_record(item):
         spread = (0, -55, 55) if tab else (outward * 115, 0, 0)
         window = (.39, .455) if tab else (.28, .39)
         return record | dict(label=f"{side} {'thumb tab' if tab else 'flat sliding bolt'}", group="Door latches",
-                             spec="Flexible snap-in thumb tab" if tab else "Flat 12 × 4.8 mm section · 52 mm travel",
-                             latch=outward * STROKE, spread=spread, approach=spread, window=window, track="wall")
+                             spec="Snap-in lift tab · 3.175 mm rise" if tab else "Flat lift-to-slide bolt · 52 mm travel",
+                             latch=outward * STROKE, latchLift=DROP, spread=spread, approach=spread, window=window, track="wall")
     if key in ("P25", "P26", "P27", "P28", "P29"):
         direction = z_axis if key != "P27" else [-x for x in z_axis]
         if key == "P25":

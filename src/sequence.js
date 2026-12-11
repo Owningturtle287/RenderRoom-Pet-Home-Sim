@@ -8,7 +8,7 @@ export const steps = [
   ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.'],
   ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.'],
   ['Fit the two side grilles', 'Seat each rigid grille in its outside rebate. Insert four plastic bolts from outside and finger-tighten the four nuts from inside.'],
-  ['Lower the roof onto its locators', 'Lower the roof straight down onto the 18 locating tabs. Guide the rounded skirt into the square wall rebates. Keep the joint dry.'],
+  ['Lower the roof onto its locators', 'Lower the roof straight down onto the 18 locating tabs. Guide the continuous skirt into the matching upper wall rebates. Keep the joint dry.'],
   ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.'],
   ['Press in the screw covers', 'Face each sloped roof cover toward the nearest edge and press it into the recess. Press the four small plugs into the carrying-handle screw drives.'],
 ];
@@ -19,6 +19,16 @@ export const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
 export function smooth(value) {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
+}
+
+export function latchTravel(start, startLift, target, progress) {
+  if (Math.abs(start - target) < 1e-6) {
+    return { position: target, lift: startLift * (1 - smooth(progress)) };
+  }
+  return {
+    position: mix(start, target, smooth((progress - .24) / .52)),
+    lift: progress < .24 ? mix(startLift, 1, smooth(progress / .24)) : 1 - smooth((progress - .76) / .24),
+  };
 }
 
 export const progress = (time, [start, finish]) => smooth((time - start) / (finish - start));

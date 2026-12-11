@@ -1,4 +1,4 @@
-"""PP-42 R14. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R15. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -228,13 +228,8 @@ def profiled_shell_blanks():
 
     roof_stock = rounded_box(WIDTH, DEPTH, 0, tangent_z, ROOF_Z, ROOF_CENTER)
     roof = roof_stock.cut(inset_profile(lap, tangent_z - 1, seat_z)).intersect(envelope)
-    # Square off only the hidden inner skirt where it passes the side boards.
-    # The lead-in above the front and back boards still follows the crown.
-    skirt_clearance = cq.Solid.makeBox(BOARD - lap + 1, DEPTH - 2 * BOARD,
-                                       seat_z - tangent_z + 1, (lap, BOARD, tangent_z - 1))
-    roof = roof.cut(skirt_clearance, skirt_clearance.mirror("YZ", (WIDTH / 2, 0, 0))).clean()
-
-    # The front and back retain the round relief that matches their roof skirt.
+    # One continuous rounded profile mates with the inset skirt. Applying
+    # the same tool to all four walls eliminates the step at each handoff.
     relief_z = tangent_z - ROOF_LAP_VERTICAL_CLEARANCE
     roof_relief = rounded_box(WIDTH + 2, DEPTH + 2, 0, relief_z, seat_z + 1, ROOF_CENTER)
     roof_relief = roof_relief.cut(inset_profile(relief, relief_z - 1, seat_z + 2))
@@ -244,14 +239,10 @@ def profiled_shell_blanks():
     wide = front.fuse(*returns).clean().intersect(envelope).cut(roof_relief).clean()
 
     left = cq.Solid.makeBox(BOARD, SIDE_D, WALL_H, (0, BOARD + SEAM, WALL_Z))
-    # A single straight rebate meets the two upright rebates on the same
-    # X datum. Neither top corner inherits the front/back arc.
-    side_top_relief = cq.Solid.makeBox(relief + 1, DEPTH + 2, seat_z - relief_z + 1,
-                                       (-1, -1, relief_z))
     end_depth = SHELL_R + SEAM
     square_end_reliefs = [cq.Solid.makeBox(relief + 1, end_depth + 1, WALL_H + 2,
                          (-1, y, WALL_Z - 1)) for y in (-1, DEPTH - end_depth)]
-    side = left.cut(side_top_relief, *square_end_reliefs).clean()
+    side = left.cut(roof_relief, *square_end_reliefs).clean()
     wide = wide.moved(frames[0].inverse)
     side = side.moved(frames[2].inverse)
     roof = roof.moved(frames[4].inverse)
@@ -688,10 +679,14 @@ def assemble(parts, locked=True):
     for n, (x, y) in enumerate(shifted(HANDLE_M6, ROOF_CENTER), 1):
         installed.append(instance(29, (x, y, cup_z + CUP_H), suffix=f"_{n:02}"))
     extension = latch.STROKE if locked else 0
-    latch_z = track.ORIGINAL_BODY_BOTTOM + latch.RAIL_H
+    latch_z = track.ORIGINAL_BODY_BOTTOM + latch.RAIL_H - latch.DROP
     for side, x in zip(("Left", "Right"), latch.thumb_centers(WIDTH, extension), strict=True):
         for part_no in (30, 31):
-            installed.append(instance(part_no, (x, track.PATH_Y, latch_z), normal=(0, -1, 0), suffix=f"_{side}"))
+            # The bolt is asymmetric in length and symmetric in its height.
+            # Flip the right bolt around its depth axis so both use one part.
+            facing = (-1, 0, 0) if side == "Right" and part_no == 30 else (1, 0, 0)
+            installed.append(instance(part_no, (x, track.PATH_Y, latch_z),
+                                      x=facing, normal=(0, -1, 0), suffix=f"_{side}"))
     return installed
 
 
@@ -716,7 +711,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=PRINT_CHORD
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R14 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R15 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -969,7 +964,7 @@ def build(directory):
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
     write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R14_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R15_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -989,7 +984,7 @@ def build(directory):
                                                tolerance=.020)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R14.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R15.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

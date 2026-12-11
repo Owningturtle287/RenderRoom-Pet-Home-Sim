@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r14/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r15/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R14 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R15 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -349,9 +349,11 @@ export function createScene(host, onPick) {
       entry.moveOutline?.(doorDistance);
       if (entry.latchPose) {
         const {y, z, c, s} = pullFrame;
-        const arm = part.p.z - doorPath.bottom - doorPath.pivot;
+        const side = part.latch < 0 ? 0 : 1;
+        const lift = (part.latchLift / 1000) * state.latchLift[side];
+        const arm = part.p.z - doorPath.bottom - doorPath.pivot + lift;
         const onRail = 1 - pose.parking;
-        const extension = state.latches[part.latch < 0 ? 0 : 1];
+        const extension = state.latches[side];
         entry.latchPose.offset.set(part.latch / 1000 * extension,
           onRail * (y + arm * s - part.p.y), onRail * (z + arm * c - part.p.z));
         entry.latchPose.angle = -Math.atan2(s, c) * onRail;

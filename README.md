@@ -1,21 +1,21 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R14 pet home. Each side panel has straight upper and end rebates machined from the same 6.25 mm shoulder datum. The roof skirt has local clearance cuts inside the corners. The rounded front and back returns seat against the squared side laps.
+A touch-friendly workbench for the full-size PP42 R15 pet home. The roof has one continuous inset skirt. The upper rebates in the front, back and sides share the same rounded profile, with straight wall-to-wall laps below.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
-- **Door latches** slide 52 mm into rounded pockets centered in the 19.05 mm front panel. Each pocket leaves 6.475 mm of material at either face. Operate each latch in the door controls, or both from fullscreen **Quick actions**. The open command retracts both bolts before lifting the door.
+- **Door latches** lift 3.175 mm, slide 52 mm and drop into catches at both ends. The retracted tails project 12.7 mm inboard of the housings. The deeper jamb pockets stay centered in the 19.05 mm front panel. Operate each latch in the door controls, or both from fullscreen **Quick actions**. The open command releases and retracts any extended bolt before lifting the door.
 - **Fullscreen** fills the viewport with the assembly. Use **Quick actions** for the door and in-order playback. Click or swipe the bottom **Controls** tab for the full controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
 - **Edge outlines** trace part edges and seams. Use the outlined box beside the camera controls in the regular or fullscreen viewer.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R14 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R15 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
 - The Parts menu includes 36 fabricated components and 138 fastener pieces, including the 16 printable vent bolts and nuts. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R14 assembly order
+## R15 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 
-1. Join the two side panels to the front. Insert each flat bolt into its pull-rail sleeve and snap on its flexible thumb tab. Retract both bolts, set the door edges on the rear ledges, feed the tongue first, and lower it into the sill. Dry-fit before bonding the rear panel.
+1. Join the two side panels to the front. Insert each flat bolt with the long nose toward its jamb and snap on its thumb tab. Lift and retract both bolts, let them drop into their catches, and feed the tongue end into the rear ledges. Lower the tongue into the sill and dry-fit before bonding the rear panel.
 2. Fit the six feet to the base using the screws and wide washers above and the plain washers and locknuts below.
 3. Bond the 14 base locators and lower the wall shell vertically onto the base.
 4. Fasten the ten integral L-tabs through the floor and allow the bonded base joint to cure.
@@ -23,7 +23,7 @@ Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base l
 6. Install the cup into the roof and secure the backing ring at the four aligned corners.
 7. Fit the ten cross dowels from inside and align their centered threads with the roof screw holes.
 8. Seat each rigid grille in its outside rebate at the four corner holes. Install the plastic bolts from outside and finger-tighten the matching nuts from inside.
-9. Lower the roof with the handle installed onto the 18 dry locating tabs while guiding its skirt into the square exterior rebates.
+9. Lower the roof with the handle installed onto the 18 dry locating tabs. Guide its continuous skirt into the matching upper wall rebates.
 10. Fit the ten roof washers and screws.
 11. Press the curved soft caps over the roof screws with their low sides toward the nearest edge. Press the four small hex plugs into the handle-flange screw drives.
 
