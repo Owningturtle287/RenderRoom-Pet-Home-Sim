@@ -82,7 +82,8 @@ def verify(vertices, faces):
     assert not ledge.isInside((*at_ledge, ledge_top + .02))
 
     parts = cad.make_parts()
-    objects = {piece.part.number: piece.shape for piece in cad.assemble(parts) if not piece.part.hardware}
+    objects = {piece.part.number: piece.shape for piece in cad.assemble(parts)
+               if not piece.part.hardware and piece.part.shape is not None}
     assert abs(objects['P09'].BoundingBox().zmin - cap_z) < .001
     for panel in ('P01', 'P03', 'P04'):
         for other in ('P02', 'P05', 'P06'):

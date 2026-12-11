@@ -1,4 +1,4 @@
-"""Export the PP42 R09 assembly, curtain, and playback datums."""
+"""Export the PP42 R10 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -15,7 +15,7 @@ from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R09"
+REVISION = "R10"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -41,9 +41,9 @@ HARDWARE = {
     "P12": ("M5 cross dowel", "E · Roof hardware", "M5 × 0.8 center thread · Ø8 × 12 mm",
             "https://www.theinsertcompany.com/cross_dowels.php", (6.12, 6.99), 95, "wall", "insert"),
     "P13": ("M5 button screw", "E · Roof hardware", "ISO 7380-1 · M5 × 0.8 × 25 mm",
-            ISO_7380, (8.29, 8.99), 150, "roof", "screw"),
+            ISO_7380, (9.29, 9.99), 150, "roof", "screw"),
     "P14": ("M5 plain washer", "E · Roof hardware", "ISO 7089 · Ø5.3 × Ø10 × 1 mm",
-            ISO_7089, (8.05, 8.46), 68, "roof", None),
+            ISO_7089, (9.05, 9.46), 68, "roof", None),
     "P15": ("M5 countersunk screw", "F · L-tab hardware", "ISO 10642 · M5 × 0.8 × 30 mm",
             ISO_10642, (3.12, 3.75), 130, None, "screw"),
     "P16": ("M5 wide washer", "F · L-tab hardware", "ISO 7093-1 · Ø5.3 × Ø15 × 1 mm",
@@ -81,12 +81,30 @@ def wall_station(number):
 def component_record(item):
     key = item.part.number
     suffix = item.name.removeprefix(item.part.key).strip("_")
-    number = int(suffix.split("_")[-1]) if suffix else 0
+    tail = suffix.split("_")[-1]
+    number = int(tail) if tail.isdigit() else 0
     transform = item.location.wrapped.Transformation()
     origin = [transform.Value(i, 4) for i in (1, 2, 3)]
     x_axis = [transform.Value(i, 1) for i in (1, 2, 3)]
     z_axis = [transform.Value(i, 3) for i in (1, 2, 3)]
     record = dict(id=item.name, key=key, p=origin, x=x_axis, z=z_axis, hardware=item.part.hardware)
+    if key in ("P25", "P26", "P27", "P28", "P29"):
+        direction = z_axis if key != "P27" else [-x for x in z_axis]
+        if key == "P25":
+            label, group = f"{suffix} rigid mesh grille", "Side vents"
+            step, distance, spec, route = (7.05, 7.32), 168, "4 mm rigid grille · 0.4 mm rebate fit per edge", None
+        elif key in ("P26", "P27"):
+            side = suffix.split("_")[0]
+            label = f"{side} vent {number} · {'plastic bolt' if key == 'P26' else 'inside plastic nut'}"
+            group, spec, route = "G · Vent hardware", "Printable plastic · Ø6.16 × 1.50 mm custom thread", "screw"
+            step, distance = ((7.34, 7.74), 115) if key == "P26" else ((7.63, 7.99), 90)
+        else:
+            label = f"{'Roof' if key == 'P28' else 'Handle flange'} {number} · soft screw cover"
+            group, spec, route = "Soft caps", "TPU 95A · removable press fit", None
+            step, distance = ((10.12, 10.70), 78) if key == "P28" else ((10.48, 11), 58)
+        approach = [component * distance for component in direction]
+        return record | dict(label=label, group=group, spec=spec, spread=approach, approach=approach,
+                             window=step, track=None, route=route, routeAxis=direction if route else None)
     if not item.part.hardware:
         label, group, spread, window, track = PANEL_MOTION[key]
         approach = spread
@@ -124,27 +142,31 @@ def build(destination):
     parts = cad.make_parts()
     installed = cad.assemble(parts)
     records = [component_record(item) for item in installed]
-    assert len(installed) == len({entry["id"] for entry in records}) == 137
-    assert all(part.shape.isValid() for part in parts)
-    assert sum(not part.part.hardware for part in installed) == 15
-    assert Counter(record["route"] for record in records if record.get("route")) == {"screw": 38, "insert": 10}
+    assert len(installed) == len({entry["id"] for entry in records}) == 169
+    assert all(part.shape.isValid() for part in parts if part.shape is not None)
+    assert sum(not part.part.hardware for part in installed) == 31
+    assert Counter(record["route"] for record in records if record.get("route")) == {"screw": 54, "insert": 10}
     for part in parts:
-        cq.Assembly(part.shape, name=part.number, color=cq.Color(part.color)).export(
-            str(destination / f"{part.number}.glb"), "GLB", tolerance=.12, angularTolerance=.34)
-    export_door(destination / "P08.glb")
+        path = destination / f"{part.number}.glb"
+        if part.shape is None:
+            export_indexed(path, *cad.component_mesh(part.number, detailed=part.number != "P25"))
+        else:
+            cq.Assembly(part.fitted or part.shape, name=part.number, color=cq.Color(part.color)).export(
+                str(path), "GLB", tolerance=.12, angularTolerance=.34)
+    export_indexed(destination / "P08.glb", *animation_mesh(*shape_mesh()))
     records.append(dict(id="P08_Segmented_Door", key="P08", p=[(cad.WIDTH - DOOR_WIDTH) / 2, 0, 0],
                         x=[1, 0, 0], z=[0, 0, 1], hardware=False, label="Segmented diamond-mesh door",
                         door=True, group="Door", spread=[0, -285, 0], approach=[0, 0, 0],
                         window=[.46, .81], track="wall",
-                        spec="Flexible curtain · captured edges · tapered sill tongue"))
-    manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, cad.ROOF_Z], parts=records,
+                        spec="Flexible curtain · single bearing ledge per side · tapered sill tongue"))
+    capped_height = cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13
+    manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, capped_height], parts=records,
                     door=travel_spec(hinge_stations()))
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"{REVISION}: 16 fabricated components, 122 hardware pieces, {len(parts) + 1} shared meshes")
+    print(f"{REVISION}: 32 fabricated components, 138 hardware pieces, {len(parts) + 1} shared meshes")
 
 
-def export_door(path):
-    vertices, faces = animation_mesh(*shape_mesh())
+def export_indexed(path, vertices, faces):
     # Export in glTF's Y-up convention. The loader restores CAD coordinates.
     position = (vertices[:, [0, 2, 1]] * (1, 1, -1)).astype('<f4')
     indices = faces.astype('<u4')

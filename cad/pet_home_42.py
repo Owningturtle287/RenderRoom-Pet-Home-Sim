@@ -1,4 +1,4 @@
-"""PP-42 R09. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R10. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -19,6 +19,7 @@ import cadquery as cq
 import numpy as np
 
 import door_system as track
+import fittings as fit
 
 INCH = 25.4
 WIDTH, DEPTH, BODY_HEIGHT = 42 * INCH, 28 * INCH, 31 * INCH
@@ -39,7 +40,7 @@ FOOT_GROUND_LIP_R = 1.0
 GEOMETRY_TOLERANCE = 1e-5
 DOOR_W, DOOR_H, DOOR_R = (dimension * INCH for dimension in (34, 23, 2.8))
 VENT_W, VENT_H, VENT_R = (dimension * INCH for dimension in (14, 20, 2.5))
-VENT_LEDGE, VENT_REBATE_DEPTH = 8.0, 4.0
+VENT_LEDGE, VENT_REBATE_DEPTH = fit.VENT_LEDGE, fit.VENT_REBATE_DEPTH
 
 PVC_M6, METAL_M6, METAL_M5 = 7.0, 6.6, 5.5
 WALL_H = BODY_HEIGHT - 2 * BOARD
@@ -121,15 +122,17 @@ BASE = "#302E2D"
 FEET = "#252526"
 METAL = "#777C7F"
 HANDLE = "#B4874F"
+SCREEN = "#394646"
 
 
 @dataclass
 class Part:
     number: str
     title: str
-    shape: cq.Shape
+    shape: cq.Shape | None
     color: str
     hardware: bool = False
+    fitted: cq.Shape | None = None
 
     @property
     def key(self):
@@ -144,7 +147,7 @@ class Instance:
 
     @property
     def shape(self):
-        return self.part.shape.moved(self.location)
+        return (self.part.fitted or self.part.shape).moved(self.location)
 
 
 def placement(origin=(0, 0, 0), x=(1, 0, 0), normal=(0, 0, 1)):
@@ -477,6 +480,8 @@ def make_parts():
     flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, 0, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
+    flank = cut_vertical(flank, fit.vent_corners(VENT_W, VENT_H, VENT_R, side_center),
+                         fit.BOLT_BORE, -1, BOARD + 1)
     flank = add_tenons(flank, top_tenon_frames(SIDE_TENON_STATIONS) + corner_tenon_frames())
     flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
     flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
@@ -573,7 +578,24 @@ def make_parts():
         Part("P22", "Handle_M6x30_Countersunk_Screw", countersunk_screw(6, 30, 13.44, 4, 2.2), METAL, hardware=True),
         Part("P23", "Handle_M6_Cap_Nut", handle_cap_nut(), METAL, hardware=True),
         Part("P24", "Grip_M5x30_Button_Screw", button_screw(5, 30, 9.5, 2.75, 3, 1.56, 8.50), METAL, hardware=True),
+        Part("P25", "Side_Vent_Mesh", None, SCREEN),
+        Part("P26", "Plastic_Vent_Bolt", None, SCREEN, hardware=True),
+        Part("P27", "Plastic_Vent_Nut", None, SCREEN, hardware=True),
+        Part("P28", "Soft_Roof_Screw_Cap", fit.roof_cap(SHELL_R, ROOF_FROM_EDGE), OUTER_WALL,
+             fitted=fit.roof_cap(SHELL_R, ROOF_FROM_EDGE, fitted=True)),
+        Part("P29", "Soft_Handle_Screw_Cap", fit.handle_cap(hex_socket), HANDLE,
+             fitted=fit.handle_cap(hex_socket, fitted=True)),
     ]
+
+
+def component_mesh(number, detailed=True):
+    if number == "P25":
+        return fit.vent_mesh(VENT_W, VENT_H, VENT_R)
+    if number == "P26":
+        return fit.plastic_bolt(detailed)
+    if number == "P27":
+        return fit.plastic_nut(BOARD - VENT_REBATE_DEPTH + fit.MESH_THICKNESS - fit.BOLT_HEAD_RECESS, detailed)
+    raise ValueError(number)
 
 
 def assemble(parts):
@@ -636,11 +658,25 @@ def assemble(parts):
         ])
     for n, (x, y) in enumerate(shifted(HANDLE_M5, ROOF_CENTER), 1):
         installed.append(instance(24, (x, y, cup_z + GRIP_M5_CB_DEPTH), normal=down, suffix=f"_{n:02}"))
+    side_center = (SIDE_D / 2, WALL_H / 2)
+    seat = BOARD - VENT_REBATE_DEPTH
+    for tag, frame in zip(("Left", "Right"), frames[2:4], strict=True):
+        part = by_number[25]
+        installed.append(Instance(part, f"{part.key}_{tag}", frame * placement((*side_center, seat))))
+        for n, (x, y) in enumerate(fit.vent_corners(VENT_W, VENT_H, VENT_R, side_center), 1):
+            for number, z in ((26, seat + fit.MESH_THICKNESS - fit.BOLT_HEAD_RECESS), (27, 0)):
+                part = by_number[number]
+                installed.append(Instance(part, f"{part.key}_{tag}_{n:02}", frame * placement((x, y, z))))
+    cap_directions = [(0, 1, 0)] * 3 + [(0, -1, 0)] * 3 + [(1, 0, 0)] * 2 + [(-1, 0, 0)] * 2
+    for n, ((x, y), inward) in enumerate(zip(roof_screw_centers(), cap_directions, strict=True), 1):
+        installed.append(instance(28, (x, y, ROOF_Z), x=inward, suffix=f"_{n:02}"))
+    for n, (x, y) in enumerate(shifted(HANDLE_M6, ROOF_CENTER), 1):
+        installed.append(instance(29, (x, y, cup_z + CUP_H), suffix=f"_{n:02}"))
     return installed
 
 
-def mesh_shape(shape, normalize=True, include_datum=False):
-    verts, triangles = shape.tessellate(0.04, 0.08)
+def mesh_shape(shape, normalize=True, include_datum=False, tolerance=.04, angular=.08):
+    verts, triangles = shape.tessellate(tolerance, angular)
     array = np.array([vertex.toTuple() for vertex in verts])
     datum = array.min(axis=0) if normalize else np.zeros(3)
     array -= datum
@@ -656,16 +692,23 @@ def mesh_shape(shape, normalize=True, include_datum=False):
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R09 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
-        stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
+        stream.write(f"PP-42 R10 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(struct.pack("<I", 0))
+        total = 0
         for _, vertices, faces, offset in meshes:
-            points = vertices[faces] + np.asarray(offset)
-            normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
-            normals /= np.linalg.norm(normals, axis=1)[:, None]
-            output = np.zeros(len(faces), dtype=triangle_type)
-            output["normal"] = normals
-            output["points"] = points
+            points = (vertices[faces] + np.asarray(offset)).astype('<f4')
+            a, b, c = np.moveaxis(points.astype(np.float64), 1, 0)
+            normals = np.cross(b - a, c - a)
+            length = np.linalg.norm(normals, axis=1)
+            assert np.isfinite(points).all() and np.isfinite(length).all()
+            valid = length > 0
+            output = np.zeros(np.count_nonzero(valid), dtype=triangle_type)
+            output["normal"] = normals[valid] / length[valid, None]
+            output["points"] = points[valid]
             stream.write(output.tobytes())
+            total += len(output)
+        stream.seek(80)
+        stream.write(struct.pack("<I", total))
 
 
 def write_3mf(path, meshes):
@@ -753,6 +796,13 @@ def write_drill_map(path):
          "D, tap M5 × 0.8-6H, 9 mm full thread minimum"),
         ("P11", "either face", HANDLE_M6, PVC_M6, "THRU", "C, M6 handle backing"),
     ]
+    screen_centers = fit.vent_corners(VENT_W, VENT_H, VENT_R)
+    for panel in ("P03", "P04"):
+        centers = shifted(screen_centers, (SIDE_D / 2, WALL_H / 2))
+        patterns.append((panel, "exterior rebate (U, V)", centers, fit.BOLT_BORE, "THRU", "G, four plastic vent bolts"))
+    patterns.append(("P25", "mesh center (U, V)", screen_centers, fit.BOLT_BORE, "THRU", "G, four corner holes"))
+    patterns.append(("P25", "outside from mesh center (U, V)", screen_centers, fit.BOLT_HEAD_POCKET,
+                     fit.BOLT_HEAD_RECESS, "G, recessed plastic bolt heads"))
     for number, stations in enumerate((ROOF_WIDE_SCREWS, ROOF_WIDE_SCREWS, ROOF_SIDE_SCREWS, ROOF_SIDE_SCREWS), 1):
         part = f"P{number:02}"
         patterns.extend([
@@ -839,21 +889,31 @@ def build(directory):
     parts = make_parts()
     installed = assemble(parts)
     meshes = {}
-    stock_meshes = {}
+    assembly_meshes = {}
     fabricated = [item for item in installed if not item.part.hardware]
+    custom_hardware = {"P26", "P27"}
     panel_count = len(shell_frames())
     for index, part in enumerate(parts):
-        vertices, faces, datum = mesh_shape(part.shape, normalize=index >= panel_count, include_datum=True)
+        if part.shape is None:
+            reference = component_mesh(part.number, detailed=part.number not in custom_hardware)
+            assembly_meshes[part.number] = reference
+            vertices, faces = component_mesh(part.number) if part.number in custom_hardware else reference
+        else:
+            assembly_meshes[part.number] = mesh_shape(part.fitted or part.shape, normalize=False,
+                                                      tolerance=.17, angular=.32)
+            if part.hardware:
+                continue
+            vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count)
         # The individual boards retain their stock datums for the drill map.
         # The combined layout uses each part's actual lower bounding corner.
+        if part.number == "P26":
+            vertices = vertices * (1, -1, -1)
         meshes[part.number] = vertices - vertices.min(axis=0), faces
-        stock_meshes[part.number] = vertices + datum, faces
-        if part.hardware:
-            continue
-        single = [(part.key, vertices, faces, (0, 0, 0))]
+        printable = vertices - vertices.min(axis=0) if part.shape is None else vertices
+        single = [(part.key, printable, faces, (0, 0, 0))]
         write_stl(stl_dir / f"{part.key}.stl", single)
         write_3mf(mf_dir / f"{part.key}.3mf", single)
-    layout = layout_parts(fabricated, meshes)
+    layout = layout_parts(fabricated + [item for item in installed if item.part.number in custom_hardware], meshes)
     door_vertices, door_faces = shape_mesh()
     # The fabrication mesh lies rear-face-down. The installed mesh follows the bent track.
     flat = door_vertices[:, [0, 2, 1]] * (1, 1, -1)
@@ -864,27 +924,27 @@ def build(directory):
     layout.append((p08[0], flat, door_faces, (25.0, layout_top + 25.0, 0)))
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R09_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R10_Rigid_CAD_Parts")
     for item in fabricated:
-        assembly.add(item.part.shape, loc=item.location, name=item.name,
-                     color=cq.Color(item.part.color))
+        if item.part.shape is not None:
+            assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
+                         color=cq.Color(item.part.color))
     installed_meshes = []
     for item in installed:
         transform = item.location.wrapped.Transformation()
         rotation = np.array([[transform.Value(i, j) for j in range(1, 4)] for i in range(1, 4)])
         translation = tuple(transform.Value(i, 4) for i in range(1, 4))
-        vertices, faces = stock_meshes[item.part.number]
+        vertices, faces = assembly_meshes[item.part.number]
         installed_meshes.append((item.name, vertices @ rotation.T, faces, translation))
     assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
     door_placing = ((WIDTH - track.DOOR_WIDTH) / 2, 0, 0)
-    anim_vertices, anim_faces = animation_mesh(door_vertices, door_faces)
+    # In the closed pose only the upper curtain reaches the curve. Keep
+    # the full print model separately and split just that portion here.
+    anim_vertices, anim_faces = animation_mesh(door_vertices, door_faces, first_height=track.VERTICAL - 14,
+                                               tolerance=.18)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
-    # Binary STL stores float32 coordinates. Discard slivers whose short edge
-    # rounds to a single vertex after the enclosure placement.
-    a, b, c = np.moveaxis((posed_door + door_placing).astype(np.float32)[anim_faces], 1, 0)
-    distinct = (a != b).any(axis=1) & (b != c).any(axis=1) & (c != a).any(axis=1)
-    installed_meshes.append((p08[0], posed_door, anim_faces[distinct], door_placing))
-    write_stl(directory / "PP42_Assembly_R09.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
+    write_stl(directory / "PP42_Assembly_R10.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

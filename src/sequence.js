@@ -7,8 +7,10 @@ export const steps = [
   ['Assemble the handle grip', 'Lower the oval grip into the cup onto its two posts. Drive both M5 screws from below through the cup access bores.'],
   ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.'],
   ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.'],
+  ['Fit the two side grilles', 'Seat each rigid grille in its outside rebate. Insert four plastic bolts from outside and finger-tighten the four nuts from inside.'],
   ['Lower the roof onto its locators', 'Lower the roof straight down onto the 18 locating tabs. Guide the rounded skirt into the square wall rebates. Keep the joint dry.'],
   ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.'],
+  ['Press in the screw covers', 'Face each sloped roof cover toward the nearest edge and press it into the recess. Press the four small plugs into the carrying-handle screw drives.'],
 ];
 export const finalStep = steps.length - 1;
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -26,7 +28,7 @@ export function sequencePose(part, time) {
   let lift = 0;
   let slide = 0;
   if (part.track === 'wall') lift = .30 * (1 - progress(time, [2.10, 3]));
-  if (part.track === 'roof' || part.track === 'cup') lift = .43 * (1 - progress(time, [7.10, 8]));
+  if (part.track === 'roof' || part.track === 'cup') lift = .43 * (1 - progress(time, [8.10, 9]));
   if (part.track === 'cup') {
     // Lift the completed handle off the bench, center it over the opening, and
     // lower it. The grip and its screws follow the cup until the roof is installed.

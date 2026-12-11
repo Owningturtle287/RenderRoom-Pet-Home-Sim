@@ -1,13 +1,13 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R09 pet home. The segmented tambour door rides on one 25.4 mm projecting, 12.7 mm thick curved ledge per side. The tapered tongue seats in the shallower front sill, placing the closed mesh 5.15 mm behind the inside face of the frame. The overhead run passes below the original recessed carrying-handle cup with 5.44 mm of nominal clearance. Overall size is 1066.8 × 711.2 × 802.64 mm.
+A touch-friendly workbench for the full-size PP42 R10 pet home. Each side has an inset rigid grille with four printable plastic bolts and four inside nuts. Soft covers sit over the ten roof screws and four carrying-handle flange screws. The tambour runs below the carrying-handle cup with 5.44 mm of nominal clearance.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R09 shop steps in either direction. **Manual** moves one selected component independently.
-- The Parts menu includes 16 fabricated pieces and 122 purchased hardware pieces. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R10 shop steps in either direction. **Manual** moves one selected component independently.
+- The Parts menu includes 32 enclosure and cover pieces and 138 fastener pieces, including the 16 printable vent bolts and nuts. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R09 assembly order
+## R10 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 
@@ -18,14 +18,16 @@ Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base l
 5. Assemble the grip and cup using the two screws from below.
 6. Install the cup into the roof and secure the backing ring at the four aligned corners.
 7. Fit the ten cross dowels from inside and align their centered threads with the roof screw holes.
-8. Lower the roof with the handle installed onto the 18 dry locating tabs while guiding its skirt into the square exterior rebates.
-9. Fit the ten roof washers and screws.
+8. Seat each rigid grille in its outside rebate at the four corner holes. Install the plastic bolts from outside and finger-tighten the matching nuts from inside.
+9. Lower the roof with the handle installed onto the 18 dry locating tabs while guiding its skirt into the square exterior rebates.
+10. Fit the ten roof washers and screws.
+11. Press the curved soft caps over the roof screws with their low sides toward the nearest edge. Press the four small hex plugs into the handle-flange screw drives.
 
 Reverse playback retraces the CAD motions. The wall and floor joints are bonded in the finished enclosure.
 
 ## Hardware references
 
-The viewer uses nominal fastener geometry, with simplified threads. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The R09 shop guide covers the new track and sill geometry.
+The viewer uses nominal geometry for metal fasteners. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The vent bolts use a custom Ø6.16 × 1.50 mm coarse thread. The roof cap bead is Ø11.74 mm in its free state and fits a nominal Ø11.50 mm counterbore. The ZIP has the detailed print models.
 
 | Application | Specification | Source drawing |
 | --- | --- | --- |

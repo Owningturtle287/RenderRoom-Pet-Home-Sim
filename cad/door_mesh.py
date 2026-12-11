@@ -160,13 +160,14 @@ def shape_mesh():
     return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)
 
 
-def animation_mesh(vertices, faces):
+def animation_mesh(vertices, faces, first_height=0, tolerance=.065):
     """Split triangles at the flex boundaries before applying section motion."""
     display = manifold.Manifold(manifold.Mesh64(vertices, faces.astype(np.uint64)))
-    mesh = display.as_original().simplify(0.065).to_mesh64()
+    mesh = display.as_original().simplify(tolerance).to_mesh64()
     vertices = mesh.vert_properties[:, :3].copy()
     faces = mesh.tri_verts.astype(np.int32)
-    planes = np.array([station + delta for station in hinge_stations() for delta in (-FLEX_HALF, FLEX_HALF)])
+    planes = np.array([station + delta for station in hinge_stations() if station >= first_height
+                       for delta in (-FLEX_HALF, FLEX_HALF)])
     heights = vertices[:, 2].copy()
     # Snap roundoff near slice planes to avoid creating paper-thin triangles.
     for plane in planes:
