@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="brand"><img class="brand-mark" src="/icon-192.png" alt="" width="36" height="36"><span>RenderRoom<small>ASSEMBLY WORKBENCH</small></span></div>
     <div class="header-actions">
-      <label class="model-select"><span class="sr-only">Active model</span><select id="model"><option value="pp42">PP42 Pet Home</option></select></label>
+      <label class="model-select"><span class="sr-only">Active model</span><select id="model"><option value="pp42">PP42 · Tambour</option><option value="pp42-hinged">PP42 · Hinged sides</option></select></label>
       <button id="upload" class="primary"><i data-icon="upload"></i><span>Import model</span></button>
     </div>
   </header>
@@ -46,6 +46,8 @@
           <summary>Quick actions <i data-icon="chevron"></i></summary>
           <div class="quick-actions-panel">
             <button id="quick-door" type="button">Open door</button>
+            <button id="quick-hinge-left" type="button" hidden>Open left door</button>
+            <button id="quick-hinge-right" type="button" hidden>Open right door</button>
             <button id="quick-latches" type="button">Lock both latches</button>
             <button id="quick-sequence" type="button">Disassemble in order</button>
           </div>
@@ -86,6 +88,17 @@
           <div class="parts-actions">
             <button id="latch-left" type="button" disabled>Lock left latch</button>
             <button id="latch-right" type="button" disabled>Lock right latch</button>
+          </div>
+        </section>
+        <section id="hinged-controls" hidden>
+          <div class="section-title"><i data-icon="chevron"></i><h2>Side doors</h2></div>
+          <div class="parts-actions">
+            <button id="hinge-left" class="accent" type="button">Open left door</button>
+            <button id="hinge-latch-left" type="button">Lock left latch</button>
+          </div>
+          <div class="parts-actions">
+            <button id="hinge-right" class="accent" type="button">Open right door</button>
+            <button id="hinge-latch-right" type="button">Lock right latch</button>
           </div>
         </section>
         <section>
@@ -155,6 +168,7 @@
       <dt>Assembly modes</dt><dd>Exploded view separates all parts. Assembly order follows the eleven R20 build steps. Manual mode moves one selected part at a time.</dd>
       <dt>Edge outlines</dt><dd>Use the outlined box beside the camera controls to trace part edges and make seams easier to read.</dd>
       <dt>Tambour door</dt><dd>Each tab lifts, slides and drops into its catch. Both catches seat at either end of travel. Opening releases and retracts any extended bolt before the door rises.</dd>
+      <dt>Hinged sides</dt><dd>Switch models in the header. Open either side independently from Side doors or fullscreen Quick actions. Opening retracts that door’s bolt first.</dd>
       <dt>Fullscreen</dt><dd>Use Quick actions to move the door or play the assembly in order. The Controls tab at the bottom opens the full controls.</dd>
       <dt>Section view</dt><dd>Choose an axis or custom angle, then slide the cut plane through the model or enter an exact offset.</dd>
       <dt>Inspect hardware</dt><dd>Choose a screw or cross dowel in Parts and enable paths. Orange arrows point toward its seat. Use Isolate for a close-up.</dd>

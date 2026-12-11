@@ -1,6 +1,6 @@
 """Rigid vent inserts, their printable threads, and flexible screw covers."""
 
-from math import cos, pi, sin, sqrt
+from math import ceil, cos, pi, sin, sqrt
 
 import cadquery as cq
 import numpy as np
@@ -43,7 +43,9 @@ def round_rectangle(width, height, radius):
     return np.array(points)
 
 
-def vent_mesh(width, height, radius):
+def vent_solid(width, height, radius, fasteners=None, thickness=MESH_THICKNESS):
+    if fasteners is None:
+        fasteners = vent_corners(width, height, radius)
     outer = round_rectangle(width + 2 * (VENT_LEDGE - INSERT_CLEARANCE),
                             height + 2 * (VENT_LEDGE - INSERT_CLEARANCE),
                             radius + VENT_LEDGE - INSERT_CLEARANCE)
@@ -51,8 +53,10 @@ def vent_mesh(width, height, radius):
     diamond = np.array([(half_x, 0), (.46, -half_y), (-.46, -half_y), (-half_x, 0),
                         (-.46, half_y), (.46, half_y)])
     contours = [outer]
-    for row in range(-23, 24):
-        for col in range(-10, 11):
+    rows = max(23, ceil(height / 22))
+    columns = max(10, ceil(width / 46))
+    for row in range(-rows, rows + 1):
+        for col in range(-columns, columns + 1):
             loop = diamond + [(col + .5 * (row % 2)) * 23, row * 11]
             x, y = np.abs(loop).T
             corner_x = np.maximum(x - (width / 2 - radius), 0)
@@ -61,15 +65,21 @@ def vent_mesh(width, height, radius):
                 contours.append(loop)
     angle = -np.linspace(0, 2 * pi, 112, endpoint=False)
     bore = np.column_stack([np.cos(angle), np.sin(angle)]) * BOLT_BORE / 2
-    contours.extend(bore + center for center in vent_corners(width, height, radius))
+    contours.extend(bore + center for center in fasteners)
     cross = manifold.CrossSection(contours)
     assert cross.num_contour() == len(contours)
     counterbore = manifold.Manifold.cylinder(BOLT_HEAD_RECESS + .1, BOLT_HEAD_POCKET / 2, quality=112)
-    same_height = MESH_THICKNESS - BOLT_HEAD_RECESS
-    reliefs = [counterbore.translate((x, y, same_height)) for x, y in vent_corners(width, height, radius)]
-    model = cross.extrude(MESH_THICKNESS) - manifold.Manifold.batch_boolean(reliefs, manifold.OpType.Add)
+    same_height = thickness - BOLT_HEAD_RECESS
+    reliefs = [counterbore.translate((x, y, same_height)) for x, y in fasteners]
+    model = cross.extrude(thickness)
+    if reliefs:
+        model -= manifold.Manifold.batch_boolean(reliefs, manifold.OpType.Add)
     assert len(model.decompose()) == 1 and model.genus() == len(contours) - 1
-    return arrays(model)
+    return model
+
+
+def vent_mesh(width, height, radius):
+    return arrays(vent_solid(width, height, radius))
 
 
 def arrays(solid):

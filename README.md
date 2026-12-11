@@ -1,6 +1,17 @@
 # <img src="public/icon-192.png" width="32" alt=""> RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R20 pet home. The roof has one continuous inset skirt. The upper rebates in the front, back and sides share the same rounded profile, with straight wall-to-wall laps below.
+A touch-friendly workbench for the full-size PP42 pet home. Select **PP42 · Tambour** for the R20 assembly or **PP42 · Hinged sides** for the side-access configuration. Both use the same roof, carrying handle, base, feet, and shell joinery.
+
+## Hinged sides
+
+- The fixed diamond-mesh grille seats over the original 34 × 23 in front opening. Six P26 plastic bolts and P27 inside nuts use the same custom coarse thread as the tambour model's side vents.
+- Each side grille swings outward up to 100° on two rear hinges. The wall frames incorporate the hinge mounts and the protruding bolt keepers. The interior has no tambour guide rails, rear support shelf, or sill receiver.
+- Each bolt uses lift, slide, and drop action. Lift the thumb tab 3.175 mm, slide it 52 mm, and let it drop into the end catch. The blade engages its keeper by 25.5 mm when locked. The simulator retracts a locked bolt before opening its side door.
+- Use **Side doors** to operate each door and its latch independently. Fullscreen **Quick actions** also opens or closes either door. **Assembly order** shows the steps for the selected configuration.
+
+Run `PYTHONPATH=cad python cad/verify_side_access.py` with the workflow's Python dependencies to check the front hardware pattern, latch travel and door sweep.
+
+## Viewer and tambour controls
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
 - **Inside door grip** is a rounded pull on the bottom rail with a shallow 5 mm finger scoop. Reach behind its lip when the door is stowed overhead.
@@ -10,8 +21,8 @@ A touch-friendly workbench for the full-size PP42 R20 pet home. The roof has one
 - **Fullscreen** fills the viewport with the assembly. Use **Quick actions** for the door and in-order playback. Click or swipe the bottom **Controls** tab for the full controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
 - **Edge outlines** trace part edges and seams. Use the outlined box beside the camera controls in the regular or fullscreen viewer.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R20 shop steps and keeps removed parts visible in their parked positions. Playback shows the current action in red under the camera dropdown. Identical moving parts share a part number and quantity, such as P28 ×10. **Manual** moves one selected component independently.
-- The Parts menu includes 36 fabricated components and 138 fastener pieces, including the 16 printable vent bolts and nuts. The selected component turns orange and displays its part number. Click or tap empty space in the viewport to clear the selection. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
+- **Exploded view** separates the assembly smoothly. **Assembly order** keeps removed parts visible in their parked positions. Playback shows the current action in red under the camera dropdown. Identical moving parts share a part number and quantity, such as P28 ×10. **Manual** moves one selected component independently.
+- The selected component turns orange and displays its part number. Click or tap empty space in the viewport to clear the selection. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
 ## R20 assembly order
@@ -34,7 +45,7 @@ Reverse playback retraces the CAD motions. The wall and floor joints are bonded 
 
 ## Hardware references
 
-The viewer uses nominal geometry for metal fasteners. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The vent bolts use a custom Ø6.16 × 1.50 mm coarse thread. The roof cap bead is Ø11.74 mm in its free state and fits a nominal Ø11.50 mm counterbore. The ZIP has a compact flat-layout STL and full-detail 3MF and individual print models.
+The viewer uses nominal geometry for metal fasteners. The R20 [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) cover the tambour configuration. The plastic grille bolts use a custom Ø6.16 × 1.50 mm coarse thread. The roof cap bead is Ø11.74 mm in its free state and fits a nominal Ø11.50 mm counterbore.
 
 | Application | Specification | Source drawing |
 | --- | --- | --- |

@@ -22,6 +22,7 @@ from OCP.BRepMesh import BRepMesh_IncrementalMesh
 import door_system as track
 import door_latches as latch
 import fittings as fit
+import side_access
 from mesh_tools import ASSEMBLY_ANGLE, ASSEMBLY_CHORD, PRINT_ANGLE, PRINT_CHORD, simplify_mesh
 
 INCH = 25.4
@@ -471,13 +472,23 @@ def handle_cap_nut():
     return hex_socket(10, 0, 5).fuse(dome).clean().cut(cylinder(0, 0, -1, 6, 9.0))
 
 
-def make_parts():
+def make_parts(hinged=False):
     wide_blank, side_blank, roof_blank = profiled_shell_blanks()
     front_center = (WIDTH / 2, WALL_H / 2)
     front = wide_blank.cut(rounded_box(DOOR_W, DOOR_H, DOOR_R, -1, BOARD + 1, front_center))
     front = round_opening(front, front_center, DOOR_W, DOOR_H, BOARD, ENTRY_LIP_R)
     front = round_opening(front, front_center, DOOR_W, DOOR_H, 0, ENTRY_LIP_R)
-    front = relieve_door_header(front, front_center)
+    if hinged:
+        front_rebate = rounded_box(DOOR_W + 2 * VENT_LEDGE, DOOR_H + 2 * VENT_LEDGE,
+                                   DOOR_R + VENT_LEDGE, BOARD - VENT_REBATE_DEPTH,
+                                   BOARD + 1, front_center)
+        front = front.cut(front_rebate)
+        front = round_opening(front, front_center, DOOR_W + 2 * VENT_LEDGE, DOOR_H + 2 * VENT_LEDGE,
+                              BOARD, VENT_LIP_R)
+        holes = shifted(side_access.front_fasteners(DOOR_W, DOOR_H, DOOR_R), front_center)
+        front = cut_vertical(front, holes, fit.BOLT_BORE, -1, BOARD + 1)
+    else:
+        front = relieve_door_header(front, front_center)
     upright_mortises = slot_profiles(corner_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
                                     -MORTISE_DEPTH, 0.5)
     wide_tabs = top_tenon_frames(WIDE_TENON_STATIONS)
@@ -488,29 +499,38 @@ def make_parts():
     front = add_integral_l_tabs(front, L_WIDE_STATIONS)
     rear = add_integral_l_tabs(rear, L_WIDE_STATIONS)
     front_frame, rear_frame, left_frame, right_frame, _, _ = shell_frames()
-    receiver = track.sill_receiver(WIDTH, BOARD).moved(front_frame.inverse)
-    pockets = [pocket.moved(front_frame.inverse) for pocket in latch.pocket_pair(WIDTH)]
-    front = front.fuse(receiver).cut(*pockets).clean()
-    rear = rear.fuse(track.back_ledge(WIDTH, DEPTH, BOARD).moved(rear_frame.inverse)).clean()
+    if not hinged:
+        receiver = track.sill_receiver(WIDTH, BOARD).moved(front_frame.inverse)
+        pockets = [pocket.moved(front_frame.inverse) for pocket in latch.pocket_pair(WIDTH)]
+        front = front.fuse(receiver).cut(*pockets).clean()
+        rear = rear.fuse(track.back_ledge(WIDTH, DEPTH, BOARD).moved(rear_frame.inverse)).clean()
 
     side_center = (SIDE_D / 2, WALL_H / 2)
     rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
     ledge_z = BOARD - VENT_REBATE_DEPTH
     vent = rounded_box(VENT_W, VENT_H, VENT_R, -1, BOARD + 1, side_center)
     rebate = rounded_box(rebate_w, rebate_h, VENT_R + VENT_LEDGE, ledge_z, BOARD + 1, side_center)
-    flank = side_blank.cut(vent, rebate)
-    flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
+    flank = side_blank.cut(vent) if hinged else side_blank.cut(vent, rebate)
+    if not hinged:
+        flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, 0, VENT_LIP_R)
-    flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
-    flank = cut_vertical(flank, fit.vent_corners(VENT_W, VENT_H, VENT_R, side_center),
-                         fit.BOLT_BORE, -1, BOARD + 1)
+    if hinged:
+        flank = round_opening(flank, side_center, VENT_W, VENT_H, BOARD, VENT_LIP_R)
+    else:
+        flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
+        flank = cut_vertical(flank, fit.vent_corners(VENT_W, VENT_H, VENT_R, side_center),
+                             fit.BOLT_BORE, -1, BOARD + 1)
     flank = add_tenons(flank, top_tenon_frames(SIDE_TENON_STATIONS) + corner_tenon_frames())
     flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
     flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
-    left_guide = track.guide_left(BOARD)
-    right_guide = left_guide.mirror("YZ", (WIDTH / 2, 0, 0))
-    left = flank.fuse(left_guide.moved(left_frame.inverse)).clean()
-    right = flank.fuse(right_guide.moved(right_frame.inverse)).clean()
+    if hinged:
+        left, right = (flank.fuse(*side_access.wall_fittings(side_center, BOARD, side)).clean()
+                       for side in ("left", "right"))
+    else:
+        left_guide = track.guide_left(BOARD)
+        right_guide = left_guide.mirror("YZ", (WIDTH / 2, 0, 0))
+        left = flank.fuse(left_guide.moved(left_frame.inverse)).clean()
+        right = flank.fuse(right_guide.moved(right_frame.inverse)).clean()
     assert all(shape.isValid() and len(shape.Solids()) == 1 for shape in (front, rear, left, right))
 
     roof_opening = rounded_box(CUP_W + 2 * ROUTER_FIT, CUP_D + 2 * ROUTER_FIT,

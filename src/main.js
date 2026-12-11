@@ -2,7 +2,7 @@ import './style.css';
 import './icons.js';
 import { createScene, loadBuiltIn } from './scene.js';
 import { loadImport, modelStore } from './importer.js';
-import { clamp, mix, smooth, latchTravel, steps, finalStep } from './sequence.js';
+import { clamp, mix, smooth, latchTravel, steps, hingedSteps, finalStep } from './sequence.js';
 import { connectSection } from './section.js';
 
 const el = (id) => document.getElementById(id);
@@ -12,19 +12,25 @@ const stage = document.querySelector('.stage');
 const state = {
   mode: 'exploded', amount: 0, timeline: finalStep, speed: 1, selected: '', isolated: '',
   hardware: true, guides: true, manual: new Map(), doorPosition: 0, doorReady: false,
-  latches: [0, 0], latchLift: [0, 0],
+  latches: [0, 0], latchLift: [0, 0], hingeReady: false, swing: [0, 0],
 };
 const reductions = matchMedia('(prefers-reduced-motion: reduce)');
 const localModels = new Map();
 const imported = new Map();
 let current = null;
 let activeId = 'pp42';
-let builtin;
+const builtIns = new Map([
+  ['pp42', {name: 'PP42 · Tambour', folder: 'r20'}],
+  ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged'}],
+]);
+const loadedBuiltIns = new Map();
 let runtime;
 let animation = null;
 let doorAnimation = null;
 let latchAnimation = null;
 let openingAfterUnlock = false;
+const swingAnimation = [null, null];
+const pendingSwing = new Set();
 let pendingFiles = [];
 let changeId = 0;
 let fitKey = 0;
@@ -50,14 +56,20 @@ function setPlayback(button, label, running) {
 
 function updateScene() {
   if (!current) return;
-  state.doorReady = Boolean(current.door) && (!state.isolated || state.isolated === 'P08_Segmented_Door') &&
-    (state.mode === 'sequence' ? state.timeline >= finalStep - .001
-      : state.mode === 'manual' ? state.manual.size === 0 : state.amount < .001);
-  if (!state.doorReady) {
+  const assembled = state.mode === 'sequence' ? state.timeline >= finalStep - .001
+    : state.mode === 'manual' ? state.manual.size === 0 : state.amount < .001;
+  state.doorReady = Boolean(current.door) && assembled && (!state.isolated || state.isolated === 'P08_Segmented_Door');
+  state.hingeReady = Boolean(current.hinges) && assembled && !state.isolated;
+  if (!state.doorReady && !state.hingeReady) {
     doorAnimation = latchAnimation = null;
     openingAfterUnlock = false;
     state.latches = [0, 0];
     state.latchLift = [0, 0];
+  }
+  if (!state.hingeReady) {
+    swingAnimation.fill(null);
+    pendingSwing.clear();
+    state.swing.fill(0);
   }
   runtime.apply(state);
 }
@@ -66,7 +78,12 @@ function quickDoorTarget() {
   return !openingAfterUnlock && (doorAnimation?.to ?? state.doorPosition) < .5 ? 1 : 0;
 }
 
-function canSlideLatches() {
+function canSlideLatches(index) {
+  if (current?.hinges) {
+    return state.hingeReady && !animation && !latchAnimation &&
+      (index == null ? [0, 1] : [index]).every(side =>
+        !state.swing[side] && !swingAnimation[side] && !pendingSwing.has(side));
+  }
   return state.doorReady && !state.isolated && state.doorPosition < .00001 && !animation && !doorAnimation && !openingAfterUnlock;
 }
 
@@ -88,6 +105,7 @@ function quickSequenceTarget() {
 function updateUI() {
   if (!current) return;
   const sequence = state.mode === 'sequence';
+  const buildSteps = current.hinges ? hingedSteps : steps;
   const manual = state.mode === 'manual';
   const name = state.selected;
   const part = current.parts.find((item) => item.id === name);
@@ -104,10 +122,10 @@ function updateUI() {
   const stepIndex = Math.ceil(clamp(state.timeline, 0, finalStep) - 1e-5);
   ui['timeline-value'].value = sequence ? `${stepIndex} / ${finalStep}` : `${Math.round(state.amount * 100)}%`;
   if (sequence) {
-    ui['step-name'].textContent = steps[stepIndex][0];
-    ui['step-description'].textContent = steps[stepIndex][1];
+    ui['step-name'].textContent = buildSteps[stepIndex][0];
+    ui['step-description'].textContent = buildSteps[stepIndex][1];
   }
-  const status = part ? [partNumber, part.label].filter(Boolean).join(' · ') : sequence ? steps[stepIndex][0] :
+  const status = part ? [partNumber, part.label].filter(Boolean).join(' · ') : sequence ? buildSteps[stepIndex][0] :
     manual ? `${state.manual.size} moved` : state.amount < .005 ? 'Assembled' : 'Exploded view';
   const note = ui['viewport-note'];
   if (note.lastElementChild.textContent !== status) note.lastElementChild.textContent = status;
@@ -119,7 +137,7 @@ function updateUI() {
     const removing = sequence ? animation.to < animation.from : animation.to > animation.from;
     const activeStep = clamp(removing ? Math.ceil(state.timeline) : Math.floor(state.timeline) + 1, 1, finalStep);
     const activity = sequence
-      ? (removing ? steps[activeStep][2] : steps[activeStep][0])
+      ? (removing ? buildSteps[activeStep][2] : buildSteps[activeStep][0])
       : (removing ? 'Separating the assembly' : 'Assembling the parts');
     if (playback.textContent !== activity) playback.textContent = activity;
   }
@@ -142,6 +160,7 @@ function updateUI() {
   }
   ui.part.value = name;
   ui['door-controls'].hidden = !current.door;
+  ui['hinged-controls'].hidden = !current.hinges;
   const opening = Math.round(100 * state.doorPosition);
   ui['door-position'].value = opening;
   ui['door-value'].value = opening === 0 ? 'Closed' : opening === 100 ? 'Open' : `${opening}% open`;
@@ -149,6 +168,7 @@ function updateUI() {
   ui['door-open'].disabled = !state.doorReady || opening === 100;
   ui['door-close'].disabled = !state.doorReady || opening === 0;
   ui['quick-actions'].hidden = !current.builtIn;
+  ui['quick-door'].hidden = !current.door;
   ui['quick-door'].disabled = !state.doorReady;
   ui['quick-door'].textContent = quickDoorTarget() ? 'Open door' : 'Close door';
   const destinations = latchDestinations();
@@ -156,6 +176,15 @@ function updateUI() {
     const button = ui[`latch-${side}`];
     button.disabled = !canSlideLatches();
     button.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} latch`;
+    const hingeLatch = ui[`hinge-latch-${side}`];
+    hingeLatch.disabled = !canSlideLatches(index);
+    hingeLatch.textContent = button.textContent;
+    const name = pendingSwing.has(index) ? 'Unlocking' : (swingAnimation[index]?.to ?? state.swing[index]) > .5 ? 'Close' : 'Open';
+    for (const hingeButton of [ui[`hinge-${side}`], ui[`quick-hinge-${side}`]]) {
+      hingeButton.disabled = !state.hingeReady || Boolean(animation) || pendingSwing.has(index);
+      hingeButton.textContent = `${name} ${side} door`;
+    }
+    ui[`quick-hinge-${side}`].hidden = !current.hinges;
   }
   ui['quick-latches'].disabled = !canSlideLatches();
   ui['quick-latches'].textContent = destinations.every(Boolean) ? 'Unlock both latches' : 'Lock both latches';
@@ -187,6 +216,7 @@ function stop() {
 function moveProgress(value, button = '') {
   if (animation?.button === button && button) return stop();
   state.isolated = '';
+  pendingSwing.clear();
   const field = state.mode === 'sequence' ? 'timeline' : 'amount';
   if (state.latches.some(Boolean) || latchDestinations().some(Boolean)) {
     openingAfterUnlock = false;
@@ -211,7 +241,7 @@ function moveProgress(value, button = '') {
 }
 
 runtime?.tick((dt, elapsed) => {
-  if (!animation && !doorAnimation && !latchAnimation) return;
+  if (!animation && !doorAnimation && !latchAnimation && !swingAnimation.some(Boolean)) return;
   if (animation && !latchAnimation) {
     const tween = animation;
     const seconds = Math.abs(tween.to - tween.from) * (tween.field === 'timeline' ? 2.25 : 1.32);
@@ -240,7 +270,16 @@ runtime?.tick((dt, elapsed) => {
     if (progress === 1) {
       latchAnimation = null;
       if (openingAfterUnlock) operateDoor(1);
+      for (const side of pendingSwing) startSwing(side, 1);
+      pendingSwing.clear();
     }
+  }
+  for (const [side, tween] of swingAnimation.entries()) {
+    if (!tween) continue;
+    tween.elapsed += elapsed * state.speed;
+    const progress = clamp(tween.elapsed / Math.max(.16, 1.35 * Math.abs(tween.to - tween.from)));
+    state.swing[side] = mix(tween.from, tween.to, smooth(progress));
+    if (progress === 1) swingAnimation[side] = null;
   }
   updateScene();
   updateUI();
@@ -272,12 +311,35 @@ function operateDoor(target) {
   updateUI();
 }
 
+function startSwing(side, target) {
+  if (reductions.matches) state.swing[side] = target;
+  else swingAnimation[side] = { from: state.swing[side], to: target, elapsed: 0 };
+}
+
+function operateSwing(side) {
+  if (!state.hingeReady || animation || pendingSwing.has(side)) return;
+  const target = (swingAnimation[side]?.to ?? state.swing[side]) > .5 ? 0 : 1;
+  if (target && (state.latches[side] || state.latchLift[side] || latchDestinations()[side])) {
+    if (!reductions.matches) pendingSwing.add(side);
+    slideLatches(latchDestinations().map((position, index) => index === side ? 0 : position));
+    if (pendingSwing.has(side)) return;
+  }
+  startSwing(side, target);
+  updateScene();
+  updateUI();
+}
+
 ui['door-open'].addEventListener('click', () => operateDoor(1));
 ui['door-close'].addEventListener('click', () => operateDoor(0));
 ui['quick-door'].addEventListener('click', () => operateDoor(quickDoorTarget()));
 for (const [index, side] of ['left', 'right'].entries()) {
   ui[`latch-${side}`].addEventListener('click', () => {
     if (canSlideLatches()) slideLatches(latchDestinations().map((target, i) => i === index ? 1 - target : target));
+  });
+  ui[`hinge-${side}`].addEventListener('click', () => operateSwing(index));
+  ui[`quick-hinge-${side}`].addEventListener('click', () => operateSwing(index));
+  ui[`hinge-latch-${side}`].addEventListener('click', () => {
+    if (canSlideLatches(index)) slideLatches(state.latches.map((position, i) => i === index ? 1 - position : position));
   });
 }
 ui['quick-latches'].addEventListener('click', () => {
@@ -299,8 +361,10 @@ function showModel(model, id) {
   animation = null;
   doorAnimation = latchAnimation = null;
   openingAfterUnlock = false;
+  pendingSwing.clear();
+  swingAnimation.fill(null);
   Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map(),
-    doorPosition: 0, latches: [0, 0], latchLift: [0, 0] });
+    doorPosition: 0, latches: [0, 0], latchLift: [0, 0], swing: [0, 0] });
   ui.camera.value = 'orbit';
   ui.model.value = id;
   ui['model-title'].textContent = model.title;
@@ -332,13 +396,25 @@ function showModel(model, id) {
 }
 
 async function changeModel(id) {
-  if (!runtime || (id === activeId && current)) return;
+  if (!runtime) return;
   const version = ++changeId;
+  if (id === activeId && current) {
+    controls.inert = false;
+    message('');
+    return;
+  }
   const record = localModels.get(id);
+  const preset = builtIns.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R20 geometry…' : 'Opening model…');
+  message(preset ? `Loading ${preset.name}…` : 'Opening model…');
   try {
-    let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
+    if (preset && !loadedBuiltIns.has(id)) {
+      loadedBuiltIns.set(id, loadBuiltIn(preset.folder).catch(error => {
+        loadedBuiltIns.delete(id);
+        throw error;
+      }));
+    }
+    let model = preset ? await loadedBuiltIns.get(id) : imported.get(id);
     if (!model) {
       model = await loadImport(record);
       imported.set(id, model);
@@ -346,7 +422,6 @@ async function changeModel(id) {
     if (version === changeId) showModel(model, id);
   } catch (error) {
     if (version !== changeId) return;
-    if (id === 'pp42') builtin = null;
     ui.model.value = activeId;
     controls.inert = !current;
     message(error.message || 'This model could not be opened.');
@@ -354,7 +429,7 @@ async function changeModel(id) {
 }
 
 function refreshModels() {
-  ui.model.replaceChildren(new Option('PP42 Pet Home', 'pp42'));
+  ui.model.replaceChildren(...[...builtIns].map(([id, preset]) => new Option(preset.name, id)));
   for (const {id, name} of localModels.values()) ui.model.add(new Option(name, id));
   ui.model.value = activeId;
 }

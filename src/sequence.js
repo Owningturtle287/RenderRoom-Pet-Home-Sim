@@ -13,6 +13,18 @@ export const steps = [
   ['Press in the screw covers', 'Face each sloped roof cover toward the nearest edge and press it into the recess. Press the four small plugs into the carrying-handle screw drives.', 'Remove the screw covers'],
 ];
 export const finalStep = steps.length - 1;
+export const hingedSteps = steps.map((step, index) => {
+  if (index === 1) return [
+    'Fit the four wall panels', 'Join the two side frames to the front and back panels. Check the corner locators and diagonals.',
+    'Separate the four wall panels',
+  ];
+  if (index === 8) return [
+    'Fit the front grille and side doors',
+    'Seat the fixed grille with six matched bolts and inside nuts. Align both rear hinges on each side, insert their pins from above, and seat each sliding blade and thumb tab.',
+    'Remove the front grille and side doors',
+  ];
+  return step;
+});
 export const mix = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
 

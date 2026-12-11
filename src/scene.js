@@ -18,16 +18,19 @@ const views = {
   bottom: [0, -.001, -1],
 };
 
-export async function loadBuiltIn() {
-  const folder = new URL('models/r20/', new URL(import.meta.env.BASE_URL, document.baseURI));
+export async function loadBuiltIn(modelFolder) {
+  const assets = new URL('models/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL(`${modelFolder}/`, assets);
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R20 geometry is unavailable.');
+  if (!response.ok) throw new Error('The selected model geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
   const hardware = new Set(manifest.parts.filter(part => part.hardware).map(part => part.key));
+  const sharedParts = new Set(manifest.sharedParts);
   await Promise.all([...new Set(manifest.parts.map(({key}) => key))].map(async (key) => {
-    const { scene } = await loader.loadAsync(new URL(`${key}.glb`, folder).href);
+    const meshFolder = sharedParts.has(key) ? new URL('r20/', assets) : folder;
+    const { scene } = await loader.loadAsync(new URL(`${key}.glb`, meshFolder).href);
     scene.rotation.x = Math.PI / 2;
     scene.scale.setScalar(.001);
     scene.updateMatrixWorld(true);
@@ -57,7 +60,11 @@ export async function loadBuiltIn() {
     approach: vector(part.approach).multiplyScalar(.001),
     visual: meshes.get(part.key).clone(true),
   }));
-  return { parts, door: manifest.door, size: manifest.size, revision: manifest.revision, title: 'Pet home', builtIn: true };
+  const hinges = manifest.hinges && {
+    ...manifest.hinges, pivots: manifest.hinges.pivots.map(pivot => vector(pivot).multiplyScalar(.001)),
+  };
+  return { parts, door: manifest.door, hinges, size: manifest.size,
+    revision: manifest.revision, title: manifest.title || 'Pet home', builtIn: true };
 }
 
 function makeFloor() {
@@ -166,6 +173,7 @@ export function createScene(host, labels, onPick) {
   let sectionActive = false;
   let doorPath;
   let doorPart;
+  let hinges;
   let doorDistance = 0;
   let previousDoorDistance = 0;
   let viewportWidth = 1, viewportHeight = 1;
@@ -268,6 +276,7 @@ export function createScene(host, labels, onPick) {
     previousDoorDistance = doorDistance = 0;
     doorPath = model.door && doorMetres(model.door);
     doorPart = model.parts.find(part => part.door);
+    hinges = model.hinges;
     entries = model.parts.map((part) => {
       const node = new T.Group();
       const axis = vector(part.z ?? [0,0,1]);
@@ -342,7 +351,8 @@ export function createScene(host, labels, onPick) {
     for (const {node} of entries) if (node.visible) box.expandByObject(node);
     if (box.isEmpty()) box.set(new T.Vector3(0,0,0), new T.Vector3(1,.72,.8));
     if (sequenceRoom && !state.isolated) box.union(parkedBounds);
-    if (state.mode === 'exploded' && state.amount < .05 && !state.isolated && entries[0]?.part.key === 'P01') {
+    if (state.mode === 'exploded' && state.amount < .05 && !state.isolated && !state.swing?.some(Boolean) &&
+        entries[0]?.part.key === 'P01') {
       box.copy(restingBounds);
     }
     const center = box.getCenter(new T.Vector3());
@@ -523,7 +533,20 @@ export function createScene(host, labels, onPick) {
       previousPosition.copy(node.position);
       targetPosition(entry, pose, state.mode === 'sequence', poseTarget);
       if (latchPose) node.position.sub(latchPose.applied);
-      if (node.visible) node.position.lerp(poseTarget, follow);
+      if (part.swingSide != null) {
+        const side = part.swingSide;
+        const pivot = hinges.pivots[side];
+        const opening = state.hingeReady ? state.swing[side] : 0;
+        const angle = T.MathUtils.degToRad(hinges.angle) * opening * (side === 0 ? -1 : 1);
+        if (part.sideBolt && state.hingeReady) {
+          poseTarget.y -= state.latches[side] * hinges.stroke / 1000;
+          poseTarget.z += state.latchLift[side] * hinges.lift / 1000;
+        }
+        poseTarget.sub(pivot).applyAxisAngle(zUp, angle).add(pivot);
+        turn.setFromAxisAngle(zUp, angle);
+        node.quaternion.copy(turn).multiply(rest);
+      }
+      if (node.visible && !(part.swingSide != null && state.hingeReady)) node.position.lerp(poseTarget, follow);
       else node.position.copy(poseTarget);
       if (part.route === 'screw') {
         turn.setFromAxisAngle(zUp, 4 * Math.PI * pose.amount);

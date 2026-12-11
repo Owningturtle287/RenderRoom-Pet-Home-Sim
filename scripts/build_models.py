@@ -1,4 +1,4 @@
-"""Export the PP42 R20 assembly and playback datums."""
+"""Export RenderRoom's tambour and hinged-side PP42 models."""
 import argparse
 import json
 import struct
@@ -11,8 +11,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
+import fittings as fit
+import side_access as side
 from door_mesh import animation_mesh, hinge_stations, shape_mesh
-from door_latches import DROP, STROKE
+from door_latches import DROP, STROKE, THUMB_FACE
 from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 
@@ -79,16 +81,21 @@ def wall_station(number):
     return f"Right {number - 8}"
 
 
-def component_record(item):
+def instance_record(item):
     key = item.part.number
-    suffix = item.name.removeprefix(item.part.key).strip("_")
-    tail = suffix.split("_")[-1]
-    number = int(tail) if tail.isdigit() else 0
     transform = item.location.wrapped.Transformation()
     origin = [transform.Value(i, 4) for i in (1, 2, 3)]
     x_axis = [transform.Value(i, 1) for i in (1, 2, 3)]
     z_axis = [transform.Value(i, 3) for i in (1, 2, 3)]
-    record = dict(id=item.name, key=key, p=origin, x=x_axis, z=z_axis, hardware=item.part.hardware)
+    return dict(id=item.name, key=key, p=origin, x=x_axis, z=z_axis, hardware=item.part.hardware)
+
+
+def component_record(item):
+    record = instance_record(item)
+    key, origin, x_axis, z_axis = (record[name] for name in ("key", "p", "x", "z"))
+    suffix = item.name.removeprefix(item.part.key).strip("_")
+    tail = suffix.split("_")[-1]
+    number = int(tail) if tail.isdigit() else 0
     if key in ("P30", "P31"):
         side = suffix
         outward = -1 if side == "Left" else 1
@@ -181,6 +188,89 @@ def build(destination):
     print(f"{REVISION}: 36 fabricated components, 138 hardware pieces, {len(parts) + 1} shared meshes")
 
 
+def build_hinged(destination):
+    destination = destination / "hinged"
+    destination.mkdir(parents=True, exist_ok=True)
+    parts = cad.make_parts(hinged=True)
+    by_key = {part.number: part for part in parts}
+    replaced = {"P25", "P26", "P27", "P30", "P31"}
+    records = [component_record(item) for item in cad.assemble(parts, locked=False)
+               if item.part.number not in replaced]
+    for record in records[:4]:
+        record["label"] = {
+            "P01": "Front panel and grille seat", "P02": "Back panel",
+            "P03": "Left panel with hinge mounts and keeper", "P04": "Right panel with hinge mounts and keeper",
+        }[record["key"]]
+        record.pop("spec", None)
+    for part in parts[:4]:
+        assert part.shape.isValid() and len(part.shape.Solids()) == 1
+        cq.Assembly(part.shape, name=part.number, color=cq.Color(part.color)).export(
+            str(destination / f"{part.number}.glb"), "GLB", tolerance=.04, angularTolerance=.14)
+
+    def add(part, frame, suffix, label, group, approach, window, **attributes):
+        record = instance_record(cad.Instance(part, part.key + suffix, frame))
+        records.append(record | dict(label=label, group=group, spread=approach, approach=approach,
+                                     window=window, **attributes))
+
+    front_frame, _, left_frame, right_frame, _, _ = cad.shell_frames()
+    panel_center = (cad.WIDTH / 2, cad.WALL_H / 2)
+    seat = cad.BOARD - cad.VENT_REBATE_DEPTH
+    front_grille = cad.Part("P32", "Fixed_Front_Grille", None, cad.SCREEN)
+    fasteners = side.front_fasteners(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R)
+    export_indexed(destination / "P32.glb", *fit.arrays(
+        fit.vent_solid(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R, fasteners)))
+    add(front_grille, front_frame * cad.placement((*panel_center, seat)), "",
+        "Fixed front diamond-mesh grille", "Front grille", (0, -175, 0), (7.02, 7.29),
+        spec="34 × 23 in clear opening · six matched P26 bolts and P27 inside nuts")
+    for index, (x, y) in enumerate(cad.shifted(fasteners, panel_center), 1):
+        for key, z, name, normal, travel, window in [
+            ("P26", seat + fit.MESH_THICKNESS - fit.BOLT_HEAD_RECESS, "plastic bolt", (0,-1,0), 122, (7.37, 7.75)),
+            ("P27", 0, "inside plastic nut", (0,1,0), 84, (7.62, 7.98)),
+        ]:
+            add(by_key[key], front_frame * cad.placement((x,y,z)), f"_Front_{index}",
+                f"Front grille {index} · {name}", "Front grille fasteners",
+                tuple(axis * travel for axis in normal), window, route="screw" if key == "P26" else None,
+                routeAxis=normal, spec="Matched printable coarse thread · Ø6.16 × 1.50 mm")
+
+    hinge_pin = cad.Part("P35", "Side_Hinge_Pin", side.pin(), cad.METAL)
+    cq.Assembly(hinge_pin.shape, name="P35", color=cq.Color(hinge_pin.color)).export(
+        str(destination / "P35.glb"), "GLB", tolerance=.025, angularTolerance=.12)
+    pivots = []
+    center = (cad.SIDE_D / 2, cad.WALL_H / 2)
+    for index, (hand, frame) in enumerate((("left", left_frame), ("right", right_frame))):
+        direction = -1 if hand == "left" else 1
+        pivot_frame = frame * cad.placement((*center, cad.BOARD))
+        door = cad.Part(f"P{33+index}", f"{hand.title()}_Hinged_Door", None, cad.SCREEN)
+        export_indexed(destination / f"{door.number}.glb", *side.door_mesh(
+            cad.VENT_W, cad.VENT_H, cad.VENT_R, hand, cad.mesh_shape))
+        add(door, pivot_frame, "", f"{hand.title()} hinged mesh door", "Side doors",
+            (direction*200, 0, 0), (7.03, 7.30), swingSide=index,
+            spec="6.4 mm rigid diamond grille · two rear hinge knuckles · 100° outward swing")
+        pin_x = direction * side.HINGE_X
+        pivots.append((pivot_frame * cad.placement((pin_x, 0, side.HINGE_Z))).toTuple()[0])
+        for number, y in enumerate(side.HINGE_HEIGHTS, 1):
+            world = (pivot_frame * cad.placement((pin_x, y + 24.5, side.HINGE_Z))).toTuple()[0]
+            add(hinge_pin, cad.placement(world), f"_{hand}_{number}",
+                f"{hand.title()} {'lower' if number == 1 else 'upper'} hinge pin", "Side door fittings",
+                (0, 0, 106), (7.32, 7.53), spec="Ø4.9 mm serviceable pin · retaining rings at the lower knuckle")
+        bolt_frame = pivot_frame * cad.placement((direction * side.BOLT_CENTER, -DROP, 0), (direction, 0, 0))
+        for key, name, approach, window in [
+            ("P30", "sliding blade", (0, 112, 0), (7.50, 7.73)),
+            ("P31", "lift-to-slide thumb tab", (direction*92, 0, 0), (7.75, 7.99)),
+        ]:
+            add(by_key[key], bolt_frame, "_" + hand, f"{hand.title()} {name}", "Side door fittings",
+                approach, window, swingSide=index, sideBolt=True,
+                spec="Lift 3.175 mm, slide 52 mm, and drop into the retaining slot")
+    assert len({row["id"] for row in records}) == len(records)
+    shared = sorted({r["key"] for r in records} - {"P01", "P02", "P03", "P04", "P32", "P33", "P34", "P35"})
+    width = cad.WIDTH + 2 * max(side.KEEPER_PROJECTION, THUMB_FACE)
+    manifest = dict(revision="R21", size=[width, cad.DEPTH, cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13],
+                    parts=records, sharedParts=shared, title="Pet home · Hinged sides",
+                    hinges=dict(pivots=pivots, angle=side.HINGE_SWING, stroke=STROKE, lift=DROP))
+    (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"Hinged sides: {len(records)} instances, six front fasteners and two rear-hinged doors")
+
+
 def export_indexed(path, vertices, faces):
     # Export in glTF's Y-up convention. The loader restores CAD coordinates.
     position = (vertices[:, [0, 2, 1]] * (1, 1, -1)).astype('<f4')
@@ -220,4 +310,9 @@ def export_indexed(path, vertices, faces):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("destination", type=Path)
-    build(parser.parse_args().destination)
+    parser.add_argument("--only", choices=("tambour", "hinged"))
+    args = parser.parse_args()
+    if args.only != "hinged":
+        build(args.destination)
+    if args.only != "tambour":
+        build_hinged(args.destination)
