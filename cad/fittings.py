@@ -38,7 +38,7 @@ def round_rectangle(width, height, radius):
                (-width / 2 + radius, height / 2 - radius), (-width / 2 + radius, -height / 2 + radius))
     points = []
     for i, center in enumerate(corners):
-        angle = np.linspace((i - 1) * pi / 2, i * pi / 2, 25)
+        angle = np.linspace((i - 1) * pi / 2, i * pi / 2, 65)
         points.extend(np.column_stack([np.cos(angle), np.sin(angle)]) * radius + center)
     return np.array(points)
 
@@ -59,12 +59,12 @@ def vent_mesh(width, height, radius):
             corner_y = np.maximum(y - (height / 2 - radius), 0)
             if np.all(np.hypot(corner_x, corner_y) < radius - 1.2):
                 contours.append(loop)
-    angle = -np.linspace(0, 2 * pi, 64, endpoint=False)
+    angle = -np.linspace(0, 2 * pi, 112, endpoint=False)
     bore = np.column_stack([np.cos(angle), np.sin(angle)]) * BOLT_BORE / 2
     contours.extend(bore + center for center in vent_corners(width, height, radius))
     cross = manifold.CrossSection(contours)
     assert cross.num_contour() == len(contours)
-    counterbore = manifold.Manifold.cylinder(BOLT_HEAD_RECESS + .1, BOLT_HEAD_POCKET / 2, quality=64)
+    counterbore = manifold.Manifold.cylinder(BOLT_HEAD_RECESS + .1, BOLT_HEAD_POCKET / 2, quality=112)
     same_height = MESH_THICKNESS - BOLT_HEAD_RECESS
     reliefs = [counterbore.translate((x, y, same_height)) for x, y in vent_corners(width, height, radius)]
     model = cross.extrude(MESH_THICKNESS) - manifold.Manifold.batch_boolean(reliefs, manifold.OpType.Add)
@@ -113,8 +113,8 @@ def lateral_faces(rows, columns, start=0, inward=False):
 
 
 def threaded_shank():
-    theta = np.linspace(0, 2*pi, 64, endpoint=False)
-    depths = np.linspace(-.08, BOLT_LEN, 251)
+    theta = np.linspace(0, 2*pi, 96, endpoint=False)
+    depths = np.linspace(-.08, BOLT_LEN, 361)
     dd, aa = np.meshgrid(depths, theta, indexing='ij')
     fade = np.clip((dd - 3.2) / 1.6, 0, 1) * np.clip((BOLT_LEN - dd) / 1.1, 0, 1)
     collar = 3.0 - .6 * np.clip((dd - 2.6) / .6, 0, 1)
@@ -133,17 +133,17 @@ def threaded_shank():
 
 def plastic_bolt(detailed=True):
     primitive = manifold.Manifold
-    head = (primitive.cylinder(1.95, 5.70, quality=56)
-            + primitive.cylinder(.50, 5.70, 5.20, quality=56).translate((0, 0, 1.93)))
+    head = (primitive.cylinder(1.95, 5.70, quality=112)
+            + primitive.cylinder(.50, 5.70, 5.20, quality=112).translate((0, 0, 1.93)))
     slot = primitive.cube((8, 1.72, 1.6)).translate((-4, -.86, 1.14))
     shank = (threaded_shank() if detailed else
-             primitive.cylinder(BOLT_LEN + .08, 2.95, quality=44).translate((0, 0, -BOLT_LEN)))
+             primitive.cylinder(BOLT_LEN + .08, 2.95, quality=80).translate((0, 0, -BOLT_LEN)))
     return arrays((head - slot) + shank)
 
 
 def plastic_nut(stack, detailed=True):
-    theta = np.linspace(0, 2*pi, 72, endpoint=False)
-    depths = np.linspace(0, NUT_HEIGHT, 75) if detailed else np.array([0, .7, NUT_HEIGHT - .7, NUT_HEIGHT])
+    theta = np.linspace(0, 2*pi, 120, endpoint=False)
+    depths = np.linspace(0, NUT_HEIGHT, 113) if detailed else np.array([0, .7, NUT_HEIGHT - .7, NUT_HEIGHT])
     dd, aa = np.meshgrid(depths, theta, indexing='ij')
     inside = (inner_radius(dd, aa, stack) if detailed else
               np.full(dd.shape, 3.08) + .33 * np.maximum(0, 1 - np.minimum(dd, NUT_HEIGHT - dd) / .7))

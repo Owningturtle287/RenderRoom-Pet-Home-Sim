@@ -314,7 +314,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R13 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R14 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
@@ -405,6 +405,13 @@ for (const name of ['hardware', 'guides']) ui[name].addEventListener('change', (
 });
 ui.camera.addEventListener('change', () => runtime?.frame(ui.camera.value));
 ui.fit.addEventListener('click', () => runtime?.frame(ui.camera.value));
+ui.edges.addEventListener('click', () => {
+  if (!runtime) return;
+  const visible = ui.edges.getAttribute('aria-pressed') === 'false';
+  runtime.setEdges(visible);
+  ui.edges.setAttribute('aria-pressed', String(visible));
+  ui.edges.title = visible ? 'Hide edge outlines' : 'Show edge outlines';
+});
 let immersive = false;
 let nativeFullscreen = false;
 let tabStart = null;

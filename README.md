@@ -1,16 +1,17 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R13 pet home. Each side panel has straight upper and end rebates machined from the same 6.25 mm shoulder datum. The roof skirt has local clearance cuts inside the corners. The rounded front and back returns seat against the squared side laps.
+A touch-friendly workbench for the full-size PP42 R14 pet home. Each side panel has straight upper and end rebates machined from the same 6.25 mm shoulder datum. The roof skirt has local clearance cuts inside the corners. The rounded front and back returns seat against the squared side laps.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
-- **Door latches** slide 52 mm into rounded pockets in the front panel. Operate each latch in the door controls, or both from fullscreen **Quick actions**. The open command retracts both bolts before lifting the door.
+- **Door latches** slide 52 mm into rounded pockets centered in the 19.05 mm front panel. Each pocket leaves 6.475 mm of material at either face. Operate each latch in the door controls, or both from fullscreen **Quick actions**. The open command retracts both bolts before lifting the door.
 - **Fullscreen** fills the viewport with the assembly. Use **Quick actions** for the door and in-order playback. Click or swipe the bottom **Controls** tab for the full controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R13 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
+- **Edge outlines** trace part edges and seams. Use the outlined box beside the camera controls in the regular or fullscreen viewer.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R14 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
 - The Parts menu includes 36 fabricated components and 138 fastener pieces, including the 16 printable vent bolts and nuts. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R13 assembly order
+## R14 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 

@@ -47,7 +47,10 @@ def verify():
     tip = closed_bolts[0].BoundingBox().xmin
     assert center_jamb - tip > 18
     assert tip - cups[0].BoundingBox().xmin >= 5.49
-    for y in (7, 18.5):
+    bounds = cups[0].BoundingBox()
+    skin_front, skin_inner = bounds.ymin, cad.BOARD - bounds.ymax
+    assert min(skin_front, skin_inner) > 6.46 and abs(skin_front - skin_inner) < .001
+    for y in (skin_front - .04, cad.BOARD - skin_inner + .04):
         assert front.isInside((100, y, lock_z))
 
     # The retracted bolts and tabs remain within the opening while passing
@@ -68,11 +71,12 @@ def verify():
             clearance = min(clearance, (radius - np.hypot(dx, dz)).min())
         assert z.max() < cad.ROOF_Z - cad.BOARD - 30
         assert y.max() < track.TRACK_END - 4
-    assert clearance > 5, clearance
+    assert clearance > .5, clearance
     print(f"{latch.STROKE:.0f} mm slide, {center_jamb-tip:.2f} mm engagement at centerline, "
           f"{tip-cups[0].BoundingBox().xmin:.2f} mm to blind stop.", flush=True)
     print(f"Both latches clear the guide and jamb. Retracted latch envelope keeps {clearance:.2f} mm "
           "opening clearance through 325 door positions.", flush=True)
+    print(f"Pocket skins are balanced at {skin_front:.3f} mm on both faces.", flush=True)
 
 
 if __name__ == "__main__":

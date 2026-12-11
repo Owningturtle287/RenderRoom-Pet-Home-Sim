@@ -5,7 +5,7 @@ import numpy as np
 
 from door_system import DOOR_HEIGHT, DOOR_WIDTH, FIRST_HINGE, FLEX_HALF, RAIL_HEIGHT, TONGUE_LENGTH
 from door_latches import guide_pair
-from mesh_tools import diamond_outline, manifold, STL_FACET
+from mesh_tools import PRINT_ANGLE, PRINT_CHORD, diamond_outline, manifold, STL_FACET
 from screen_profile import WIDTH, grip_outline, holes, outline as cad_outline
 
 
@@ -33,7 +33,7 @@ def hinge_stations():
 
 
 def shoulder_profile():
-    parameter = np.linspace(0, 1, 9)
+    parameter = np.linspace(0, 1, 17)
     distances = HALF_WEB + (HALF_SHOULDER - HALF_WEB) * parameter
     # A cosine loft meets both thicknesses tangentially.
     heights = FLEXURE_THICKNESS + (SLAT_THICKNESS - FLEXURE_THICKNESS) * (1 - np.cos(pi * parameter)) / 2
@@ -121,7 +121,7 @@ def rail_as_mesh():
 
     with TemporaryDirectory() as directory:
         path = Path(directory) / 'rail.stl'
-        assert pull_rail_cad().exportStl(str(path), tolerance=0.045, angularTolerance=0.135,
+        assert pull_rail_cad().exportStl(str(path), tolerance=PRINT_CHORD, angularTolerance=PRINT_ANGLE,
                                        relative=False, parallel=False)
         triangles = np.fromfile(path, dtype=STL_FACET, offset=84)['vertices']
     vertices, faces = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
@@ -137,7 +137,7 @@ def tapered_tongue():
         (cx - TONGUE_TIP / 2, -TONGUE_LENGTH), (cx + TONGUE_TIP / 2, -TONGUE_LENGTH),
         (cx + TONGUE_ROOT / 2, 0), (cx + TONGUE_ROOT / 2, 2),
         (cx - TONGUE_ROOT / 2, 2), (cx - TONGUE_ROOT / 2, 0),
-    ]).offset(-1.35).offset(1.35, manifold.JoinType.Round, quality=24)
+    ]).offset(-1.35).offset(1.35, manifold.JoinType.Round, quality=72)
     taper = manifold.CrossSection([
         (-TONGUE_LENGTH - 1, 0), (3, 0), (3, TONGUE_ROOT_THICKNESS),
         (0, TONGUE_ROOT_THICKNESS), (-TONGUE_LENGTH, TONGUE_TIP_THICKNESS),

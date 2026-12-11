@@ -95,7 +95,9 @@ def verify(vertices, faces):
         for x, y, z in placed[placed[:, 2] <= track.POCKET_MOUTH][::2]:
             assert not receiver.isInside((x + door_x, y, z)), (x, y, z, travel)
     print(f'325 positions checked. Cup clearance {handle_gap:.2f} mm; moving frame clearance {face_gap:.2f} mm; ledge relief {ledge_gap:.3f} mm.')
-    assert abs(shut[:, 2].min() - track.PATH_BOTTOM) < .001
+    # The browser tessellation can omit the lowest point of the tapered
+    # fillet by a few microns. Check the seating and the print datum separately.
+    assert abs(shut[:, 2].min() - track.PATH_BOTTOM) < .015
     print(f'Tongue engaged {track.POCKET_MOUTH - track.PATH_BOTTOM:.2f} mm. The outlet extends {track.PATH_BOTTOM - track.POCKET_BOTTOM:.2f} mm below the tip.')
     print(f'Nominal closed mesh setback {(track.PATH_Y-3.8)-cad.BOARD:.2f} mm. Open passage Z {opened[:,2].min():.2f}, top of opening Z {entry_top:.2f}.')
 
@@ -106,4 +108,6 @@ if __name__ == '__main__':
         with np.load(cache) as saved:
             verify(saved['a'], saved['b'])
     else:
-        verify(*animation_mesh(*shape_mesh()))
+        vertices, faces = shape_mesh()
+        assert abs(vertices[:, 2].min()) < .001
+        verify(*animation_mesh(vertices, faces))

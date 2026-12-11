@@ -1,4 +1,4 @@
-"""Export the PP42 R13 assembly and playback datums."""
+"""Export the PP42 R14 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -16,7 +16,7 @@ from door_latches import STROKE
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R13"
+REVISION = "R14"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -161,7 +161,7 @@ def build(destination):
         if part.shape is None:
             export_indexed(path, *cad.component_mesh(part.number, detailed=part.number != "P25"))
         else:
-            tolerance, angle = ((cad.GRIP_MESH_TOLERANCE, cad.GRIP_MESH_ANGLE) if part.number == "P10" else (.12, .34))
+            tolerance, angle = ((cad.GRIP_MESH_TOLERANCE, cad.GRIP_MESH_ANGLE) if part.number == "P10" else (.04, .14))
             cq.Assembly(part.fitted or part.shape, name=part.number, color=cq.Color(part.color)).export(
                 str(path), "GLB", tolerance=tolerance, angularTolerance=angle)
     export_indexed(destination / "P08.glb", *animation_mesh(*shape_mesh()))

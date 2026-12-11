@@ -27,9 +27,9 @@ export function mountCurtain(mesh, dimensions) {
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
   const points = position.array;
-  const directions = normal.array;
+  const directions = normal?.array;
   const rest = points.slice();
-  const restDirections = directions.slice();
+  const restDirections = directions?.slice();
   const box = geometry.boundingBox = new Box3();
   const sphere = geometry.boundingSphere = new Sphere();
   const frame = centers.map(() => ({y: 0, z: 0, c: 1, s: 0}));
@@ -75,14 +75,17 @@ export function mountCurtain(mesh, dimensions) {
       }
       points[i + 1] = yy;
       points[i + 2] = zz;
-      directions[i + 1] = restDirections[i + 1] * c + restDirections[i + 2] * s;
-      directions[i + 2] = -restDirections[i + 1] * s + restDirections[i + 2] * c;
+      if (directions) {
+        directions[i + 1] = restDirections[i + 1] * c + restDirections[i + 2] * s;
+        directions[i + 2] = -restDirections[i + 1] * s + restDirections[i + 2] * c;
+      }
       minY = Math.min(minY, yy); maxY = Math.max(maxY, yy);
       minZ = Math.min(minZ, zz); maxZ = Math.max(maxZ, zz);
     }
     box.min.set(0, minY, minZ);
     box.max.set(maxX, maxY, maxZ);
     box.getBoundingSphere(sphere);
-    position.needsUpdate = normal.needsUpdate = true;
+    position.needsUpdate = true;
+    if (normal) normal.needsUpdate = true;
   };
 }

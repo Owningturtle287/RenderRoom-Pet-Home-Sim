@@ -46,6 +46,7 @@ h1 { font-size: clamp(30px, 4vw, 43px); font-weight: 730; letter-spacing: -.055e
 .view-tools { position: absolute; display: flex; gap: 7px; left: 13px; top: 13px; }
 .view-select select, .stage .icon-button { min-height: 36px; height: 36px; background-color: #fdfefbdc; }
 .stage .icon-button { width: 36px; }
+.stage .edge-toggle[aria-pressed=true] { color: var(--green); background: var(--green-bg); border-color: #9ab6a5; }
 .view-select select { font-size: 12px; font-weight: 680; }
 .stage-status { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); text-align: center; background: #fff; color: #31594a; padding: 9px 15px; border-radius: 9px; width: max-content; max-width: 82%; box-shadow: 0 6px 20px #354e3520; }
 .stage-footer { position: absolute; display: flex; justify-content: space-between; align-items: center; gap: 8px; bottom: 12px; left: 13px; right: 57px; pointer-events: none; color: #40544b; }

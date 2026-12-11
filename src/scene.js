@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r13/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r14/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R13 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R14 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -158,7 +158,11 @@ export function createScene(host, onPick) {
   let sectionActive = false;
   let doorPath;
   let doorPart;
+  let doorDistance = 0;
   const pullFrame = {};
+  const outlineMaterial = new T.LineBasicMaterial({color: 0x253830, transparent: true, opacity: .55});
+  const outlineGeometries = new Map();
+  let edgesVisible = false;
 
   new ResizeObserver(() => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -196,6 +200,8 @@ export function createScene(host, onPick) {
     const enabled = Boolean(plane);
     if (sectionActive === enabled) return;
     sectionActive = enabled;
+    outlineMaterial.clippingPlanes = enabled ? clippingPlanes : null;
+    outlineMaterial.needsUpdate = true;
     for (const entry of entries) for (const [material, side] of entry.surfaceMaterials) {
       material.clippingPlanes = enabled ? clippingPlanes : null;
       material.side = enabled ? T.DoubleSide : side;
@@ -203,14 +209,49 @@ export function createScene(host, onPick) {
     }
   }
 
+  function setEdges(visible) {
+    edgesVisible = visible;
+    for (const entry of entries) {
+      if (visible && !entry.outlines) {
+        entry.outlines = [];
+        entry.node.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          const curtain = mesh === entry.visual && entry.curtainRest;
+          const source = curtain || mesh.geometry;
+          if (!outlineGeometries.has(source)) outlineGeometries.set(source, new T.EdgesGeometry(source, 27));
+          const outline = new T.LineSegments(outlineGeometries.get(source), outlineMaterial);
+          outline.raycast = () => {};
+          mesh.add(outline);
+          entry.outlines.push(outline);
+          if (curtain) {
+            entry.moveOutline = mountCurtain(outline, entry.doorDimensions);
+            entry.moveOutline(doorDistance);
+          }
+        });
+      }
+      for (const outline of entry.outlines ?? []) outline.visible = visible;
+      for (const [material] of entry.surfaceMaterials) {
+        material.polygonOffset = visible;
+        material.polygonOffsetFactor = 1;
+        material.polygonOffsetUnits = 1;
+      }
+    }
+  }
+
   function setModel(model) {
     setSection(null);
-    for (const {node} of entries) node.traverse((entry) => {
-      if (entry.isMesh) {
-        for (const material of Array.isArray(entry.material) ? entry.material : [entry.material]) material.dispose();
-      }
-    });
+    for (const geometry of outlineGeometries.values()) geometry.dispose();
+    outlineGeometries.clear();
+    for (const {node, visual, curtainRest} of entries) {
+      node.traverse((entry) => {
+        if (entry.isMesh) {
+          for (const material of Array.isArray(entry.material) ? entry.material : [entry.material]) material.dispose();
+        }
+      });
+      if (curtainRest) visual.geometry.dispose();
+    }
     root.clear();
+    doorDistance = 0;
     doorPath = model.door && doorMetres(model.door);
     doorPart = model.parts.find(part => part.door);
     entries = model.parts.map((part) => {
@@ -222,7 +263,10 @@ export function createScene(host, onPick) {
       } else node.quaternion.setFromUnitVectors(zUp, axis);
       node.userData.partId = part.id;
       node.position.copy(part.p);
-      node.add(part.visual);
+      const curtainRest = part.door && model.door ? part.visual.geometry : null;
+      const visual = curtainRest ? part.visual.clone() : part.visual;
+      if (curtainRest) visual.geometry = curtainRest.clone();
+      node.add(visual);
       const highlight = [];
       const surfaceMaterials = [];
       node.traverse((child) => {
@@ -234,10 +278,11 @@ export function createScene(host, onPick) {
         surfaceMaterials.push(...custom.map(material => [material, material.side]));
       });
       root.add(node);
-      const moveDoor = part.door && model.door ? mountCurtain(part.visual, model.door) : null;
+      const moveDoor = curtainRest ? mountCurtain(visual, model.door) : null;
       moveDoor?.(0);
       const latchPose = part.latch && {offset: new T.Vector3(), applied: new T.Vector3(), angle: 0};
-      return { part, node, moveDoor, latchPose, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
+      return { part, node, visual, moveDoor, curtainRest, doorDimensions: model.door, latchPose,
+        guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
         rest: node.quaternion.clone(), parked: parkPosition(part, axis), highlight, surfaceMaterials, selected: false };
     });
     restingBounds.makeEmpty();
@@ -256,6 +301,7 @@ export function createScene(host, onPick) {
     floor.visible = model.builtIn;
     activeCamera = 'orbit';
     lastGuideKey = '';
+    setEdges(edgesVisible);
   }
 
   function frame(name = activeCamera, immediate = false, sequenceRoom = false) {
@@ -289,17 +335,18 @@ export function createScene(host, onPick) {
     state = nextState;
     const sequence = state.mode === 'sequence' && !state.isolated;
     const installing = sequence && state.timeline < 1;
-    const distance = !doorPath ? 0 : installing
+    doorDistance = !doorPath ? 0 : installing
       ? (doorPath.travel + doorPath.height) * sequencePose(doorPart, state.timeline).amount
       : doorPath.travel * (state.doorReady ? state.doorPosition : 0);
-    if (doorPath) curtainFrame(doorPath, doorPath.pivot + distance, pullFrame);
+    if (doorPath) curtainFrame(doorPath, doorPath.pivot + doorDistance, pullFrame);
     for (const entry of entries) {
       const {part} = entry;
       let pose = { amount: 0, lift: 0, slide: 0, parking: 0 };
       if (sequence) pose = sequencePose(part, state.timeline);
       if (state.mode === 'exploded' && !state.isolated) pose.amount = state.amount;
       if (state.mode === 'manual' && !state.isolated) pose.amount = state.manual.get(part.id) ?? 0;
-      entry.moveDoor?.(distance);
+      entry.moveDoor?.(doorDistance);
+      entry.moveOutline?.(doorDistance);
       if (entry.latchPose) {
         const {y, z, c, s} = pullFrame;
         const arm = part.p.z - doorPath.bottom - doorPath.pivot;
@@ -399,7 +446,7 @@ export function createScene(host, onPick) {
     controls.update();
     renderer.render(scene, camera);
   });
-  return { setModel, setSection, modelBounds: () => restingBounds.clone(), apply, frame,
+  return { setModel, setSection, setEdges, modelBounds: () => restingBounds.clone(), apply, frame,
     tick: (callback) => { renderCallback = callback; } };
 }
 

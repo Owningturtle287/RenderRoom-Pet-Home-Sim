@@ -8,6 +8,10 @@ from screen_profile import HOLE_ROUND
 
 
 STL_FACET = [('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')]
+PRINT_CHORD = .008
+PRINT_ANGLE = .04
+ASSEMBLY_CHORD = .015
+ASSEMBLY_ANGLE = .065
 
 
 def simplify_mesh(vertices, faces, tolerance):
@@ -30,7 +34,7 @@ def diamond_outline(x, y, rx, ry):
         center = vertex + direction * (HOLE_ROUND / sin(half_angle))
         start = vertex + prior * (HOLE_ROUND / tan(half_angle)) - center
         first = atan2(start[1], start[0])
-        angles = np.linspace(first, first + pi - 2 * half_angle, 8)
+        angles = np.linspace(first, first + pi - 2 * half_angle, 13)
         points.extend(np.column_stack([np.cos(angles), np.sin(angles)]) * HOLE_ROUND + center)
     return np.asarray(points[::-1]) + [x, y]
 

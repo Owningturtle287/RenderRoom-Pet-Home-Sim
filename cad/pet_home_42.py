@@ -1,4 +1,4 @@
-"""PP-42 R13. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R14. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -12,16 +12,17 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 import struct
-from xml.etree import ElementTree as ET
+from xml.sax.saxutils import quoteattr
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import cadquery as cq
 import numpy as np
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
 import door_system as track
 import door_latches as latch
 import fittings as fit
-from mesh_tools import simplify_mesh
+from mesh_tools import ASSEMBLY_ANGLE, ASSEMBLY_CHORD, PRINT_ANGLE, PRINT_CHORD, simplify_mesh
 
 INCH = 25.4
 WIDTH, DEPTH, BODY_HEIGHT = 42 * INCH, 28 * INCH, 31 * INCH
@@ -118,7 +119,7 @@ POST_D, POST_SEAT_Z = 24.0, 57.0
 GRIP_W, GRIP_D, GRIP_H, GRIP_END_R = 206.0, 36.0, 32.0, 5.0
 GRIP_M5_CB_D, GRIP_M5_CB_DEPTH = 12.0, 35.5
 GRIP_TAP_DRILL_D, GRIP_TAP_DRILL_DEPTH = 4.2, 10.5
-GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE = .009, .045
+GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE = .006, .032
 
 OUTER_WALL = "#ECE5D7"
 BASE = "#302E2D"
@@ -694,8 +695,12 @@ def assemble(parts, locked=True):
     return installed
 
 
-def mesh_shape(shape, normalize=True, include_datum=False, tolerance=.04, angular=.08):
-    verts, triangles = shape.tessellate(tolerance, angular)
+def mesh_shape(shape, normalize=True, include_datum=False, tolerance=PRINT_CHORD, angular=PRINT_ANGLE):
+    # CadQuery tessellates with relative deflection by default. Apply a fresh
+    # absolute millimetre deflection so long panel edges get the same detail.
+    meshed = shape.copy(mesh=False)
+    BRepMesh_IncrementalMesh(meshed.wrapped, tolerance, False, angular)
+    verts, triangles = meshed.tessellate(tolerance, angular)
     array = np.array([vertex.toTuple() for vertex in verts])
     datum = array.min(axis=0) if normalize else np.zeros(3)
     array -= datum
@@ -711,7 +716,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=.04, angula
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R13 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R14 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -731,27 +736,32 @@ def write_stl(path, meshes, description=""):
 
 
 def write_3mf(path, meshes):
-    # 3MF Core XML. Model objects carry local geometry and build items place them.
-    ns = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
-    root = ET.Element("model", {"xmlns": ns, "unit": "millimeter", "xml:lang": "en-US"})
-    ET.SubElement(root, "metadata", name="Title").text = path.stem
-    resources = ET.SubElement(root, "resources")
-    build = ET.SubElement(root, "build")
-    for index, (name, vertices, faces, offset) in enumerate(meshes, 1):
-        resource = ET.SubElement(resources, "object", id=str(index), type="model", name=name)
-        mesh = ET.SubElement(resource, "mesh")
-        vertex_list = ET.SubElement(mesh, "vertices")
-        for x, y, z in vertices:
-            ET.SubElement(vertex_list, "vertex", x=f"{x:.6f}", y=f"{y:.6f}", z=f"{z:.6f}")
-        triangle_list = ET.SubElement(mesh, "triangles")
-        for a, b, c in faces:
-            ET.SubElement(triangle_list, "triangle", v1=str(a), v2=str(b), v3=str(c))
-        item = ET.SubElement(build, "item", objectid=str(index))
-        if any(offset):
-            x, y, z = offset
-            item.set("transform", f"1 0 0 0 1 0 0 0 1 {x:.6f} {y:.6f} {z:.6f}")
     with ZipFile(path, "w", ZIP_DEFLATED) as zf:
-        zf.writestr("3D/3dmodel.model", ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        with zf.open("3D/3dmodel.model", "w") as model:
+            model.write(b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                        b'<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+                        b'unit="millimeter" xml:lang="en-US"><resources>')
+            objects = {}
+            for index, (name, vertices, faces, _) in enumerate(meshes, 1):
+                key = (id(vertices), id(faces))
+                if key in objects:
+                    continue
+                objects[key] = index
+                model.write(f'<object id="{index}" type="model" name={quoteattr(name)}><mesh><vertices>'.encode())
+                for start in range(0, len(vertices), 8192):
+                    rows = vertices[start:start + 8192]
+                    model.write("".join(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in rows).encode())
+                model.write(b'</vertices><triangles>')
+                for start in range(0, len(faces), 8192):
+                    rows = faces[start:start + 8192]
+                    model.write("".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in rows).encode())
+                model.write(b'</triangles></mesh></object>')
+            model.write(b'</resources><build>')
+            for name, vertices, faces, (x, y, z) in meshes:
+                transform = f"1 0 0 0 1 0 0 0 1 {x:.6f} {y:.6f} {z:.6f}"
+                index = objects[id(vertices), id(faces)]
+                model.write(f'<item objectid="{index}" partnumber={quoteattr(name)} transform="{transform}"/>'.encode())
+            model.write(b'</build></model>')
         zf.writestr("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -918,22 +928,21 @@ def build(directory):
             reference = component_mesh(part.number, detailed=part.number not in custom_hardware)
             assembly_meshes[part.number] = reference
             vertices, faces = component_mesh(part.number) if part.number in custom_hardware else reference
-            plate_vertices, plate_faces = simplify_mesh(vertices, faces, .065) if part.hardware else reference
+            plate_vertices, plate_faces = simplify_mesh(vertices, faces, .017) if part.hardware else reference
         else:
-            tolerance, angular = ((GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE) if part.number == "P10" else (.17, .32))
-            assembly_meshes[part.number] = mesh_shape(part.fitted or part.shape, normalize=False,
-                                                      tolerance=tolerance, angular=angular)
             if part.hardware:
+                assembly_meshes[part.number] = mesh_shape(part.shape, normalize=False,
+                                                          tolerance=ASSEMBLY_CHORD, angular=ASSEMBLY_ANGLE)
                 continue
-            plate_vertices, plate_faces = (mesh_shape(part.shape, normalize=False, tolerance=.16, angular=.32)
-                                          if part.fitted else assembly_meshes[part.number])
-            tolerance, angular = ((GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE) if part.number == "P10" else (.04, .08))
-            vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count, tolerance=tolerance, angular=angular)
-            if part.number == "P02":
-                # Tessellate the shallow return at print quality before reducing
-                # the mesh. Direct coarse tessellation leaves open edges there.
-                plate_vertices, plate_faces = simplify_mesh(vertices, faces, .045)
-                assembly_meshes[part.number] = plate_vertices, plate_faces
+            tolerance, angular = ((GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE) if part.number == "P10"
+                                  else (PRINT_CHORD, PRINT_ANGLE))
+            vertices, faces, datum = mesh_shape(part.shape, normalize=index >= panel_count, include_datum=True,
+                                                tolerance=tolerance, angular=angular)
+            # Reduce redundant triangles from the fine surface mesh. Keeping the
+            # same skin in the plate avoids cracks from coarse direct meshing.
+            plate_vertices, plate_faces = simplify_mesh(vertices, faces, .010)
+            assembly_meshes[part.number] = (mesh_shape(part.fitted, normalize=False)
+                                            if part.fitted else (plate_vertices + datum, plate_faces))
         # The individual boards retain their stock datums for the drill map.
         # The combined layout uses each part's actual lower bounding corner.
         if part.number in ("P26", "P31"):
@@ -956,11 +965,11 @@ def build(directory):
     layout.append((p08[0], flat, door_faces, (25.0, layout_top + 25.0, 0)))
     # Keep the full placement in both formats. Use a lighter tessellation in
     # the consolidated STL so it opens on systems with smaller mesh budgets.
-    plate_meshes["P08"] = simplify_mesh(flat, door_faces, .18)
+    plate_meshes["P08"] = simplify_mesh(flat, door_faces, .020)
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
     write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R13_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R14_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -977,10 +986,10 @@ def build(directory):
     # In the closed pose only the upper curtain reaches the curve. Keep
     # the full print model separately and split just that portion here.
     anim_vertices, anim_faces = animation_mesh(door_vertices, door_faces, first_height=track.VERTICAL - 14,
-                                               tolerance=.18)
+                                               tolerance=.020)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R13.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R14.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

@@ -5,6 +5,7 @@ const paths = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 0 1 4.8 0c0 1.8-2.5 2-2.5 3.6m0 3.2h.01"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
   fit: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/><circle cx="12" cy="12" r="2"/>',
+  edges: '<path d="M4 19V7l7-3 9 4v9l-8 3-8-1Z"/><path d="m4 7 8 4 8-3m-8 3v9"/>',
   expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/>',
   previous: '<path d="M6 6v12m12-11-7 5 7 5V7Z"/>',
   next: '<path d="M18 6v12M6 7l7 5-7 5V7Z"/>',
