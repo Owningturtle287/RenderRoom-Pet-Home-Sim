@@ -1,4 +1,4 @@
-"""Export the verified PP42 R06 assembly and assembly-animation instructions."""
+"""Export the verified PP42 R07 assembly and assembly-animation instructions."""
 import argparse
 import json
 from collections import Counter
@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 
 
-REVISION = "R06"
+REVISION = "R07"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -32,7 +32,7 @@ PANEL_MOTION = {
     "P11": ("Handle backing ring", "Handle", (0, 0, -145), (5.50, 5.69), "roof"),
 }
 
-# Each purchased part uses the transform from the same R06 assembly that makes the STL.
+# Each purchased part uses the transform from the same R07 assembly that makes the STL.
 HARDWARE = {
     "P12": ("M5 cross dowel", "E · Roof hardware", "M5 × 0.8 center thread · Ø8 × 12 mm",
             "https://www.theinsertcompany.com/cross_dowels.php", (6.12, 6.99), 95, "wall", "insert"),

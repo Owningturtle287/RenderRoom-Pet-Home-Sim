@@ -1,12 +1,12 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the PP42 R06 pet home. The viewer uses the verified R06 CadQuery assembly, including the ten integral L-shaped floor fastener tabs, ten removable-roof fastener sets, and the recessed handle with its four corner-aligned mounting holes. The model is full size at 1066.8 × 711.2 × 802.64 mm.
+A touch-friendly workbench for the PP42 R07 pet home. The viewer uses the verified R07 CadQuery assembly, including the ten integral L-shaped floor fastener tabs, ten removable-roof fastener sets, and the recessed handle with its four corner-aligned mounting holes. The roof carries the full R25.40 crown, the front and back carry the upright corner radii, and the side seams use square lap joints. The model is full size at 1066.8 × 711.2 × 802.64 mm.
 
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R06 shop steps in either direction. **Manual** moves one selected component independently.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R07 shop steps in either direction. **Manual** moves one selected component independently.
 - The Parts menu includes each of the 15 fabricated pieces and 122 purchased hardware pieces. Select a screw or cross dowel to trace its installation direction, or isolate any component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R06 assembly order
+## R07 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 
@@ -17,14 +17,14 @@ Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base l
 5. Assemble the grip and cup using the two screws from below.
 6. Install the cup into the roof and secure the backing ring at the four aligned corners.
 7. Fit the ten cross dowels from inside and align their centered threads with the roof screw holes.
-8. Lower the roof with the handle installed onto the 18 dry locating tabs.
+8. Lower the roof with the handle installed onto the 18 dry locating tabs while guiding its skirt into the square exterior rebates.
 9. Fit the ten roof washers and screws.
 
 Reverse playback retraces the CAD motions. The wall and floor joints are bonded in the finished enclosure.
 
 ## Hardware references
 
-The viewer uses nominal fastener geometry, with simplified threads. For fabrication, use the [R06 drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) with the R06 shop guide.
+The viewer uses nominal fastener geometry, with simplified threads. For fabrication, use the [R07 drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) with the R07 shop guide.
 
 | Application | Specification | Source drawing |
 | --- | --- | --- |

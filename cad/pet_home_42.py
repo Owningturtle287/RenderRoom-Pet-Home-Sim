@@ -1,4 +1,4 @@
-"""PP-42 R06. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
+"""PP-42 R07. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
 
 python pet_home_42.py output_directory
 
@@ -25,7 +25,9 @@ FOOT_HEIGHT = 0.60 * INCH
 SEAM = 0.40
 SHELL_R = 25.4
 BASE_UNDER_R = 6.35
-SEAM_LIP_R = 0.60
+PROFILE_LAP_WIDTH = 6.00
+PROFILE_LAP_RADIAL_CLEARANCE = 0.25
+ROOF_LAP_VERTICAL_CLEARANCE = 0.30
 ENTRY_LIP_R = 3.175
 VENT_LIP_R = 2.0
 VENT_LEDGE_LIP_R = 1.0
@@ -200,32 +202,42 @@ def round_opening(shape, center, width, depth, face_z, radius):
 
 
 def profiled_shell_blanks():
-    # Generate the exterior in assembly coordinates. Trim each board to that
-    # common shape so the corner radii continue across the assembly joints.
+    # The roof owns the crown to its lower tangent. Front/back returns own the
+    # upright corner radii to their side tangents. The side boards are square.
     envelope = rounded_box(WIDTH, DEPTH, 0, WALL_Z, ROOF_Z, ROOF_CENTER)
     crown_and_corners = [edge for edge in envelope.Edges()
                          if edge.Center().z > WALL_Z + GEOMETRY_TOLERANCE]
     envelope = envelope.fillet(SHELL_R, crown_and_corners)
     frames = shell_frames()
+    seat_z = ROOF_Z - BOARD
+    tangent_z = ROOF_Z - SHELL_R
+    lap = PROFILE_LAP_WIDTH
+    relief = lap + PROFILE_LAP_RADIAL_CLEARANCE
 
-    def trim(frame, width, depth, seam_planes):
-        blank = rounded_box(width, depth, 0, 0, BOARD, (width / 2, depth / 2))
-        board = blank.intersect(envelope.moved(frame.inverse)).clean()
-        exposed = set()
-        for face in board.Faces():
-            bounds = face.moved(frame).BoundingBox()
-            if (face.geomType() in ("CYLINDER", "SPHERE")
-                    or any(on_plane(bounds, axis, coordinate) for axis, coordinate in (
-                        ("x", 0), ("x", WIDTH), ("y", 0), ("y", DEPTH), ("z", ROOF_Z)))):
-                exposed.update(face.Edges())
-        seam_lips = [edge for edge in board.Edges() if edge in exposed
-                     and any(on_plane(edge.BoundingBox(), axis, coordinate)
-                             for axis, coordinate in seam_planes)]
-        return board.fillet(SEAM_LIP_R, seam_lips)
+    def inset_profile(inset, z0, z1):
+        return rounded_box(WIDTH - 2 * inset, DEPTH - 2 * inset, SHELL_R - inset, z0, z1, ROOF_CENTER)
 
-    wide = trim(frames[0], WIDTH, WALL_H, (("y", WALL_H), ("z", 0)))
-    side = trim(frames[2], SIDE_D, WALL_H, (("y", WALL_H), ("x", 0), ("x", SIDE_D)))
-    roof = trim(frames[4], WIDTH, DEPTH, (("z", 0),))
+    roof_stock = rounded_box(WIDTH, DEPTH, 0, tangent_z, ROOF_Z, ROOF_CENTER)
+    roof = roof_stock.cut(inset_profile(lap, tangent_z - 1, seat_z)).intersect(envelope).clean()
+
+    # Leave the original plane as the structural roof seat. The outer step
+    # receives the skirt with a slight running clearance both below and behind it.
+    relief_z = tangent_z - ROOF_LAP_VERTICAL_CLEARANCE
+    roof_relief = rounded_box(WIDTH + 2, DEPTH + 2, 0, relief_z, seat_z + 1, ROOF_CENTER)
+    roof_relief = roof_relief.cut(inset_profile(relief, relief_z - 1, seat_z + 2))
+
+    front = cq.Solid.makeBox(WIDTH, BOARD, WALL_H, (0, 0, WALL_Z))
+    returns = [cq.Solid.makeBox(lap, SHELL_R, WALL_H, (x, 0, WALL_Z)) for x in (0, WIDTH - lap)]
+    wide = front.fuse(*returns).clean().intersect(envelope).cut(roof_relief).clean()
+
+    left = cq.Solid.makeBox(BOARD, SIDE_D, WALL_H, (0, BOARD + SEAM, WALL_Z))
+    end_depth = SHELL_R + SEAM
+    square_end_reliefs = [cq.Solid.makeBox(relief + 1, end_depth + 1, WALL_H + 2,
+                         (-1, y, WALL_Z - 1)) for y in (-1, DEPTH - end_depth)]
+    side = left.cut(roof_relief, *square_end_reliefs).clean()
+    wide = wide.moved(frames[0].inverse)
+    side = side.moved(frames[2].inverse)
+    roof = roof.moved(frames[4].inverse)
     return wide, side, roof
 
 
@@ -306,7 +318,9 @@ def add_base_tabs(panel, stations):
         bounds = edge.BoundingBox()
         if (on_plane(bounds, "y", 0)
                 and abs(bounds.zmin - BOARD / 2) <= BASE_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE
-                and abs(bounds.zmax - BOARD / 2) <= BASE_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE):
+                and abs(bounds.zmax - BOARD / 2) <= BASE_TAB_WIDTH / 2 + GEOMETRY_TOLERANCE
+                and any(bounds.xmin >= u - BASE_TAB_LENGTH / 2 - GEOMETRY_TOLERANCE
+                        and bounds.xmax <= u + BASE_TAB_LENGTH / 2 + GEOMETRY_TOLERANCE for u in stations)):
             heel_edges.append(edge)
     assert len(heel_edges) == 4 * len(stations)
     return wall.fillet(BASE_TAB_ROOT_R, heel_edges)
@@ -632,7 +646,7 @@ def mesh_shape(shape, normalize=True, include_datum=False):
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R06 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R07 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
         for _, vertices, faces, offset in meshes:
             points = vertices[faces] + np.asarray(offset)
@@ -830,7 +844,7 @@ def build(directory):
     layout = layout_parts(fabricated, meshes)
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R06_Fabricated_Parts")
+    assembly = cq.Assembly(name="PP_42_R07_Fabricated_Parts")
     for item in fabricated:
         assembly.add(item.part.shape, loc=item.location, name=item.name,
                      color=cq.Color(item.part.color))
@@ -842,7 +856,7 @@ def build(directory):
         vertices, faces = stock_meshes[item.part.number]
         installed_meshes.append((item.name, vertices @ rotation.T, faces, translation))
     assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
-    write_stl(directory / "PP42_Assembly_R06.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R07.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

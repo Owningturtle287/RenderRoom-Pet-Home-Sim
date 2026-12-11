@@ -1,13 +1,13 @@
 export const steps = [
   ['Dry-fit before bonding', 'Check the wall diagonals, 14 base locators, and ten L-tab hole pairs. The animation shows the assembly order.'],
-  ['Join the four walls', 'Stage the left and right panels, then slide the front and back onto their corner tabs. Bond, square, clamp, and allow the joints to cure.'],
+  ['Join the four walls', 'Stage the left and right panels, then slide the front and back onto their corner tabs and square side rebates. Bond, square, clamp, and allow the joints to cure.'],
   ['Attach the six feet', 'Fit the feet from below. Install the M6 screws and wide washers from above, then the plain washers and locknuts underneath.'],
   ['Seat the shell on the base', 'Apply the specified adhesive to the 14 bottom locators and their concealed shoulders. Lower the cured wall assembly vertically into the base sockets.'],
   ['Fasten the ten L-tabs', 'Seat the M5 countersunk screws from inside. Fit the wide washers and locknuts underneath, snug evenly, and let the bonded floor joint cure.'],
   ['Assemble the handle grip', 'Lower the oval grip into the cup onto its two posts. Drive both M5 screws from below through the cup access bores.'],
   ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.'],
   ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.'],
-  ['Lower the roof onto its locators', 'Lower the roof with the installed handle straight down onto the 18 locating tabs. The roof joint stays dry for future removal.'],
+  ['Lower the roof onto its locators', 'Lower the roof straight down onto the 18 locating tabs. Guide the rounded skirt into the square wall rebates. Keep the joint dry.'],
   ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.'],
 ];
 export const finalStep = steps.length - 1;
