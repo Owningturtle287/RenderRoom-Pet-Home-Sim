@@ -1,0 +1,30 @@
+"""Planar aperture tessellation shared by the print and RenderRoom exporters."""
+from math import acos, atan2, pi, sin, tan
+
+import manifold3d as manifold
+import numpy as np
+
+from screen_profile import HOLE_ROUND
+
+
+STL_FACET = [('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')]
+
+
+def diamond_outline(x, y, rx, ry):
+    corners = np.array([(rx, 0), (0, ry), (-rx, 0), (0, -ry)], dtype=float)
+    points = []
+    for index, vertex in enumerate(corners):
+        prior = corners[index - 1] - vertex
+        following = corners[(index + 1) % len(corners)] - vertex
+        prior /= np.linalg.norm(prior)
+        following /= np.linalg.norm(following)
+        half_angle = acos(prior @ following) / 2
+        direction = prior + following
+        direction /= np.linalg.norm(direction)
+        center = vertex + direction * (HOLE_ROUND / sin(half_angle))
+        start = vertex + prior * (HOLE_ROUND / tan(half_angle)) - center
+        first = atan2(start[1], start[0])
+        angles = np.linspace(first, first + pi - 2 * half_angle, 8)
+        points.extend(np.column_stack([np.cos(angles), np.sin(angles)]) * HOLE_ROUND + center)
+    return np.asarray(points[::-1]) + [x, y]
+

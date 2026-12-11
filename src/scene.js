@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mix, sequencePose, smooth } from './sequence.js';
+import { mountCurtain } from './door.js';
 
 const vector = (values) => new T.Vector3(...values);
 const zUp = new T.Vector3(0, 0, 1);
@@ -17,9 +18,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r07/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r08/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R07 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R08 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -55,7 +56,7 @@ export async function loadBuiltIn() {
     approach: vector(part.approach).multiplyScalar(.001),
     visual: meshes.get(part.key).clone(true),
   }));
-  return { parts, size: manifest.size, revision: manifest.revision, title: 'Pet home', builtIn: true };
+  return { parts, door: manifest.door, size: manifest.size, revision: manifest.revision, title: 'Pet home', builtIn: true };
 }
 
 function makeFloor() {
@@ -184,7 +185,10 @@ export function createScene(host, onPick) {
         highlight.push(...custom.filter((m) => m.emissive).map((m) => [m, m.emissive.clone()]));
       });
       root.add(node);
-      return { part, node, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis, rest: node.quaternion.clone(), highlight, shown: true, selected: false };
+      const moveDoor = part.door && model.door ? mountCurtain(part.visual, model.door) : null;
+      moveDoor?.(0);
+      return { part, node, moveDoor, doorDimensions: model.door, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
+        rest: node.quaternion.clone(), highlight, selected: false };
     });
     floor.visible = model.builtIn;
     activeCamera = 'orbit';
@@ -229,6 +233,12 @@ export function createScene(host, onPick) {
       if (state.mode === 'sequence' && !state.isolated) pose = sequencePose(part, state.timeline);
       if (state.mode === 'exploded' && !state.isolated) pose.amount = state.amount;
       if (state.mode === 'manual' && !state.isolated) pose.amount = state.manual.get(part.id) ?? 0;
+      if (entry.moveDoor) {
+        const {travel, height} = entry.doorDimensions;
+        const installing = state.mode === 'sequence' && !state.isolated && state.timeline < 1;
+        const distance = installing ? (travel + height) * pose.amount : travel * (state.doorReady ? state.doorPosition : 0);
+        entry.moveDoor(distance / 1000);
+      }
       entry.pose = pose;
       const show = (pose.visible || state.selected === part.id || state.isolated === part.id) &&
         (!state.isolated || state.isolated === part.id) && (state.hardware || !part.hardware || state.isolated === part.id || state.selected === part.id);

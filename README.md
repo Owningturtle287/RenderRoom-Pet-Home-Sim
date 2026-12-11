@@ -1,16 +1,17 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the PP42 R07 pet home. The viewer uses the verified R07 CadQuery assembly, including the ten integral L-shaped floor fastener tabs, ten removable-roof fastener sets, and the recessed handle with its four corner-aligned mounting holes. The roof carries the full R25.40 crown, the front and back carry the upright corner radii, and the side seams use square lap joints. The model is full size at 1066.8 × 711.2 × 802.64 mm.
+A touch-friendly workbench for the full-size PP42 R08 pet home. The segmented tambour door rides in two curved guides built into the side panels. Its tapered lower tongue seats in the front sill. The overhead run passes below the recessed carrying-handle cup with 5.44 mm of nominal clearance through the simulated travel. Overall size is 1066.8 × 711.2 × 802.64 mm.
 
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R07 shop steps in either direction. **Manual** moves one selected component independently.
-- The Parts menu includes each of the 15 fabricated pieces and 122 purchased hardware pieces. Select a screw or cross dowel to trace its installation direction, or isolate any component for close inspection.
+- **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. The shared animation speed also controls door playback. Select the door in Parts to examine its flexures or motion in isolation.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the nine R08 shop steps in either direction. **Manual** moves one selected component independently.
+- The Parts menu includes 16 fabricated pieces and 122 purchased hardware pieces. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R07 assembly order
+## R08 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 
-1. Join the four walls at the corner tabs, square and clamp them, and let the adhesive cure.
+1. Join the two side panels to the front. Feed the door tongue first into the rear guide mouths and down into the sill. Complete a dry travel check with the roof and handle in place, then fit the back panel, square and clamp the wall joints, and let the adhesive cure.
 2. Fit the six feet to the base using the screws and wide washers above and the plain washers and locknuts below.
 3. Bond the 14 base locators and lower the wall shell vertically onto the base.
 4. Fasten the ten integral L-tabs through the floor and allow the bonded base joint to cure.
@@ -24,7 +25,7 @@ Reverse playback retraces the CAD motions. The wall and floor joints are bonded 
 
 ## Hardware references
 
-The viewer uses nominal fastener geometry, with simplified threads. For fabrication, use the [R07 drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) with the R07 shop guide.
+The viewer uses nominal fastener geometry, with simplified threads. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The R08 shop guide covers the new track and sill geometry.
 
 | Application | Specification | Source drawing |
 | --- | --- | --- |
@@ -41,7 +42,7 @@ The viewer uses nominal fastener geometry, with simplified threads. For fabricat
 Use Python 3.12 and Node 22 or later.
 
 ```sh
-pip install cadquery==2.7.0
+pip install cadquery==2.7.0 manifold3d==4.0.0
 npm ci
 npm run models
 npm run dev

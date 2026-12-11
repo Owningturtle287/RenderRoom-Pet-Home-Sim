@@ -1,17 +1,21 @@
-"""Export the verified PP42 R07 assembly and assembly-animation instructions."""
+"""Export the PP42 R08 assembly, curtain, and playback datums."""
 import argparse
 import json
+import struct
 from collections import Counter
 from pathlib import Path
 import sys
 
 import cadquery as cq
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
+from door_mesh import shape_mesh
+from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R07"
+REVISION = "R08"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -20,10 +24,10 @@ DIN_985 = "https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161
 
 # Mounting windows are measured along the timeline. 0–1 is the first action.
 PANEL_MOTION = {
-    "P01": ("Front panel", "Panels", (0, -245, 0), (.38, .96), "wall"),
-    "P02": ("Back panel", "Panels", (0, 245, 0), (.43, 1.0), "wall"),
-    "P03": ("Left panel", "Panels", (-250, 0, 0), (0, .38), "wall"),
-    "P04": ("Right panel", "Panels", (250, 0, 0), (.04, .42), "wall"),
+    "P01": ("Front panel and door sill", "Panels", (0, -245, 0), (.25, .43), "wall"),
+    "P02": ("Back panel", "Panels", (0, 245, 0), (.82, 1.0), "wall"),
+    "P03": ("Left panel and guide", "Panels", (-250, 0, 0), (0, .27), "wall"),
+    "P04": ("Right panel and guide", "Panels", (250, 0, 0), (.04, .30), "wall"),
     "P05": ("Roof panel", "Panels", (0, 0, 320), (5.0, 5.21), "roof"),
     "P06": ("Base panel", "Panels", (0, 0, -100), (1.0, 1.27), None),
     "P07": ("Foot", "Feet", (0, 0, -210), (1.24, 1.58), None),
@@ -32,7 +36,7 @@ PANEL_MOTION = {
     "P11": ("Handle backing ring", "Handle", (0, 0, -145), (5.50, 5.69), "roof"),
 }
 
-# Each purchased part uses the transform from the same R07 assembly that makes the STL.
+# Each purchased part uses the same assembly transform as the STL.
 HARDWARE = {
     "P12": ("M5 cross dowel", "E · Roof hardware", "M5 × 0.8 center thread · Ø8 × 12 mm",
             "https://www.theinsertcompany.com/cross_dowels.php", (6.12, 6.99), 95, "wall", "insert"),
@@ -127,9 +131,53 @@ def build(destination):
     for part in parts:
         cq.Assembly(part.shape, name=part.number, color=cq.Color(part.color)).export(
             str(destination / f"{part.number}.glb"), "GLB", tolerance=.12, angularTolerance=.34)
-    manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, cad.ROOF_Z], parts=records)
+    export_door(destination / "P08.glb")
+    records.append(dict(id="P08_Segmented_Door", key="P08", p=[(cad.WIDTH - DOOR_WIDTH) / 2, 0, 0],
+                        x=[1, 0, 0], z=[0, 0, 1], hardware=False, label="Segmented diamond-mesh door",
+                        door=True, group="Door", spread=[0, -285, 0], approach=[0, 0, 0],
+                        window=[.46, .81], track="wall",
+                        spec="Flexible curtain · captured edges · tapered sill tongue"))
+    manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, cad.ROOF_Z], parts=records,
+                    door=travel_spec())
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"{REVISION}: 15 fabricated components, 122 hardware pieces, {len(parts)} shared meshes")
+    print(f"{REVISION}: 16 fabricated components, 122 hardware pieces, {len(parts) + 1} shared meshes")
+
+
+def export_door(path):
+    vertices, faces = shape_mesh()
+    # Export in glTF's Y-up convention. The loader restores CAD coordinates.
+    position = (vertices[:, [0, 2, 1]] * (1, 1, -1)).astype('<f4')
+    indices = faces.astype('<u4')
+    triangles = position[indices]
+    vectors = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    normals = np.zeros_like(position)
+    for corner in range(3):
+        np.add.at(normals, indices[:, corner], vectors)
+    lengths = np.linalg.norm(normals, axis=1)[:, None]
+    normals /= np.maximum(lengths, 1e-12)
+    buffers = [position.tobytes(), normals.tobytes(), indices.tobytes()]
+    views = []
+    offset = 0
+    for data, target in zip(buffers, [34962, 34962, 34963], strict=True):
+        views.append(dict(buffer=0, byteOffset=offset, byteLength=len(data), target=target))
+        offset += len(data)
+    spec = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0)],
+                meshes=[dict(primitives=[dict(attributes=dict(POSITION=0, NORMAL=1), indices=2, material=0)])],
+                materials=[dict(pbrMetallicRoughness=dict(baseColorFactor=[.064, .083, .086, 1],
+                                                          metallicFactor=0, roughnessFactor=.45))],
+                buffers=[dict(byteLength=offset)], bufferViews=views,
+                accessors=[dict(bufferView=0, componentType=5126, count=len(position), type="VEC3",
+                                min=position.min(axis=0).tolist(), max=position.max(axis=0).tolist()),
+                           dict(bufferView=1, componentType=5126, count=len(normals), type="VEC3"),
+                           dict(bufferView=2, componentType=5125, count=indices.size, type="SCALAR")])
+    doc = json.dumps(spec, separators=(',', ':')).encode()
+    doc += b' ' * (-len(doc) % 4)
+    with path.open('wb') as stream:
+        stream.write(struct.pack('<4sII', b'glTF', 2, 28 + len(doc) + offset))
+        stream.write(struct.pack('<I4s', len(doc), b'JSON'))
+        stream.write(doc)
+        stream.write(struct.pack('<I4s', offset, b'BIN\0'))
+        stream.writelines(buffers)
 
 
 if __name__ == "__main__":

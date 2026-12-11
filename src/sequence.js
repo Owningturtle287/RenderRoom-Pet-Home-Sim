@@ -1,6 +1,6 @@
 export const steps = [
   ['Dry-fit before bonding', 'Check the wall diagonals, 14 base locators, and ten L-tab hole pairs. The animation shows the assembly order.'],
-  ['Join the four walls', 'Stage the left and right panels, then slide the front and back onto their corner tabs and square side rebates. Bond, square, clamp, and allow the joints to cure.'],
+  ['Join the walls and load the door', 'Seat the front on the side panels. Feed the tapered bottom rail first through both open rear guide mouths and slide the door into its sill. Fit the back panel after the door is engaged.'],
   ['Attach the six feet', 'Fit the feet from below. Install the M6 screws and wide washers from above, then the plain washers and locknuts underneath.'],
   ['Seat the shell on the base', 'Apply the specified adhesive to the 14 bottom locators and their concealed shoulders. Lower the cured wall assembly vertically into the base sockets.'],
   ['Fasten the ten L-tabs', 'Seat the M5 countersunk screws from inside. Fit the wide washers and locknuts underneath, snug evenly, and let the bonded floor joint cure.'],

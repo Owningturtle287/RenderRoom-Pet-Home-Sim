@@ -1,4 +1,4 @@
-"""PP-42 R07. Edit the dimensions below, then run with CadQuery 2.7 and NumPy.
+"""PP-42 R08. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -17,6 +17,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import cadquery as cq
 import numpy as np
+
+import door_system as track
 
 INCH = 25.4
 WIDTH, DEPTH, BODY_HEIGHT = 42 * INCH, 28 * INCH, 31 * INCH
@@ -462,6 +464,9 @@ def make_parts():
     rear = add_base_tabs(insert_ports(rear, ROOF_WIDE_SCREWS), BASE_WIDE_STATIONS)
     front = add_integral_l_tabs(front, L_WIDE_STATIONS)
     rear = add_integral_l_tabs(rear, L_WIDE_STATIONS)
+    front_frame, _, left_frame, right_frame, _, _ = shell_frames()
+    receiver = track.sill_receiver(WIDTH, BOARD).moved(front_frame.inverse)
+    front = front.fuse(receiver).clean()
 
     side_center = (SIDE_D / 2, WALL_H / 2)
     rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
@@ -475,6 +480,11 @@ def make_parts():
     flank = add_tenons(flank, top_tenon_frames(SIDE_TENON_STATIONS) + corner_tenon_frames())
     flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
     flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
+    left_guide = track.guide_left(BOARD)
+    right_guide = left_guide.mirror("YZ", (WIDTH / 2, 0, 0))
+    left = flank.fuse(left_guide.moved(left_frame.inverse)).clean()
+    right = flank.fuse(right_guide.moved(right_frame.inverse)).clean()
+    assert all(shape.isValid() and len(shape.Solids()) == 1 for shape in (front, left, right))
 
     roof_opening = rounded_box(CUP_W + 2 * ROUTER_FIT, CUP_D + 2 * ROUTER_FIT,
                               CUP_R + ROUTER_FIT, -1, BOARD + 1, ROOF_CENTER)
@@ -542,8 +552,8 @@ def make_parts():
     return [
         Part("P01", "Front", front, OUTER_WALL),
         Part("P02", "Back", rear, OUTER_WALL),
-        Part("P03", "Left", flank, OUTER_WALL),
-        Part("P04", "Right", flank, OUTER_WALL),
+        Part("P03", "Left", left, OUTER_WALL),
+        Part("P04", "Right", right, OUTER_WALL),
         Part("P05", "Top", top, OUTER_WALL),
         Part("P06", "Base", bottom, BASE),
         Part("P07", "Foot", foot, FEET),
@@ -646,7 +656,7 @@ def mesh_shape(shape, normalize=True, include_datum=False):
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R07 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R08 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
         for _, vertices, faces, offset in meshes:
             points = vertices[faces] + np.asarray(offset)
@@ -819,6 +829,8 @@ def write_joinery_map(path):
 
 
 def build(directory):
+    from door_mesh import shape_mesh
+
     directory.mkdir(parents=True, exist_ok=True)
     stl_dir = directory / "STL"
     mf_dir = directory / "3MF"
@@ -842,9 +854,17 @@ def build(directory):
         write_stl(stl_dir / f"{part.key}.stl", single)
         write_3mf(mf_dir / f"{part.key}.3mf", single)
     layout = layout_parts(fabricated, meshes)
+    door_vertices, door_faces = shape_mesh()
+    # The fabrication mesh lies rear-face-down. The installed mesh follows the bent track.
+    flat = door_vertices[:, [0, 2, 1]] * (1, 1, -1)
+    p08 = ("P08_Segmented_Door", flat, door_faces, (0, 0, 0))
+    write_stl(stl_dir / "P08_Segmented_Door.stl", [p08])
+    write_3mf(mf_dir / "P08_Segmented_Door.3mf", [p08])
+    layout_top = max(vertices[:, 1].max() + offset[1] for _, vertices, _, offset in layout)
+    layout.append((p08[0], flat, door_faces, (25.0, layout_top + 25.0, 0)))
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R07_Fabricated_Parts")
+    assembly = cq.Assembly(name="PP_42_R08_Rigid_CAD_Parts")
     for item in fabricated:
         assembly.add(item.part.shape, loc=item.location, name=item.name,
                      color=cq.Color(item.part.color))
@@ -856,7 +876,9 @@ def build(directory):
         vertices, faces = stock_meshes[item.part.number]
         installed_meshes.append((item.name, vertices @ rotation.T, faces, translation))
     assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
-    write_stl(directory / "PP42_Assembly_R07.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    door_placing = ((WIDTH - track.DOOR_WIDTH) / 2, 0, 0)
+    installed_meshes.append((p08[0], track.pose_vertices(door_vertices), door_faces, door_placing))
+    write_stl(directory / "PP42_Assembly_R08.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

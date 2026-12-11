@@ -10,7 +10,7 @@ const controls = document.querySelector('.controls');
 const stage = document.querySelector('.stage');
 const state = {
   mode: 'exploded', amount: 0, timeline: finalStep, speed: 1, selected: '', isolated: '',
-  hardware: true, guides: true, manual: new Map(),
+  hardware: true, guides: true, manual: new Map(), doorPosition: 0, doorReady: false,
 };
 const reductions = matchMedia('(prefers-reduced-motion: reduce)');
 const localModels = new Map();
@@ -20,6 +20,7 @@ let activeId = 'pp42';
 let builtin;
 let runtime;
 let animation = null;
+let doorAnimation = null;
 let pendingFiles = [];
 let changeId = 0;
 let fitKey = 0;
@@ -44,6 +45,10 @@ function setPlayback(button, label, running) {
 
 function updateScene() {
   if (!current) return;
+  state.doorReady = Boolean(current.door) && (!state.isolated || state.isolated === 'P08_Segmented_Door') &&
+    (state.mode === 'sequence' ? state.timeline >= finalStep - .001
+      : state.mode === 'manual' ? state.manual.size === 0 : state.amount < .001);
+  if (!state.doorReady) doorAnimation = null;
   runtime.apply(state);
 }
 
@@ -87,6 +92,13 @@ function updateUI() {
     if (part.source) ui['part-source'].href = part.source;
   }
   ui.part.value = name;
+  ui['door-controls'].hidden = !current.door;
+  const opening = Math.round(100 * state.doorPosition);
+  ui['door-position'].value = opening;
+  ui['door-value'].value = opening === 0 ? 'Closed' : opening === 100 ? 'Open' : `${opening}% open`;
+  ui['door-position'].disabled = !state.doorReady;
+  ui['door-open'].disabled = !state.doorReady || opening === 100;
+  ui['door-close'].disabled = !state.doorReady || opening === 0;
 }
 
 function laterFit(direction = ui.camera.value, room = false) {
@@ -130,13 +142,42 @@ function moveProgress(value, button = '') {
 }
 
 runtime?.tick((dt) => {
-  if (!animation) return;
-  const tween = animation;
-  const seconds = Math.abs(tween.to - tween.from) * (tween.field === 'timeline' ? 2.25 : 1.32);
-  tween.elapsed += dt * state.speed;
-  const progress = clamp(tween.elapsed / Math.max(seconds, .16));
-  state[tween.field] = mix(tween.from, tween.to, tween.field === 'amount' ? smooth(progress) : progress);
-  if (progress === 1) animation = null;
+  if (!animation && !doorAnimation) return;
+  if (animation) {
+    const tween = animation;
+    const seconds = Math.abs(tween.to - tween.from) * (tween.field === 'timeline' ? 2.25 : 1.32);
+    tween.elapsed += dt * state.speed;
+    const progress = clamp(tween.elapsed / Math.max(seconds, .16));
+    state[tween.field] = mix(tween.from, tween.to, tween.field === 'amount' ? smooth(progress) : progress);
+    if (progress === 1) animation = null;
+  }
+  if (doorAnimation) {
+    const tween = doorAnimation;
+    tween.elapsed += dt * state.speed;
+    const progress = clamp(tween.elapsed / Math.max(.18, 2.2 * Math.abs(tween.to - tween.from)));
+    state.doorPosition = mix(tween.from, tween.to, smooth(progress));
+    if (progress === 1) doorAnimation = null;
+  }
+  updateScene();
+  updateUI();
+});
+
+function operateDoor(target) {
+  if (!state.doorReady) return;
+  if (reductions.matches) {
+    doorAnimation = null;
+    state.doorPosition = target;
+    updateScene();
+    updateUI();
+  } else doorAnimation = { from: state.doorPosition, to: target, elapsed: 0 };
+}
+
+ui['door-open'].addEventListener('click', () => operateDoor(1));
+ui['door-close'].addEventListener('click', () => operateDoor(0));
+ui['door-position'].addEventListener('input', () => {
+  if (!state.doorReady) return;
+  doorAnimation = null;
+  state.doorPosition = ui['door-position'].valueAsNumber / 100;
   updateScene();
   updateUI();
 });
@@ -145,7 +186,8 @@ function showModel(model, id) {
   current = model;
   activeId = id;
   animation = null;
-  Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map() });
+  doorAnimation = null;
+  Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map(), doorPosition: 0 });
   ui.camera.value = 'orbit';
   ui.model.value = id;
   ui['model-title'].textContent = model.title;
@@ -180,7 +222,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R07 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R08 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
