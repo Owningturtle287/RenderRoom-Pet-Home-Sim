@@ -1,4 +1,4 @@
-"""Export the PP42 R11 assembly and playback datums."""
+"""Export the PP42 R12 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -15,7 +15,7 @@ from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R11"
+REVISION = "R12"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"

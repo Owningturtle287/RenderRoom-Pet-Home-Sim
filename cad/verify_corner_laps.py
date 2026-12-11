@@ -1,0 +1,66 @@
+"""Check the four planar panel laps and the local roof-skirt clearance."""
+from itertools import combinations
+from math import sqrt
+
+import pet_home_42 as cad
+
+
+def verify():
+    seat = cad.ROOF_Z - cad.BOARD
+    relief_height = cad.ROOF_Z - cad.SHELL_R - cad.ROOF_LAP_VERTICAL_CLEARANCE
+    shoulder = cad.PROFILE_LAP_WIDTH + cad.PROFILE_LAP_RADIAL_CLEARANCE
+    outer_end = cad.SHELL_R + cad.SEAM
+    side_end = cad.BOARD + cad.SEAM
+    _, side_blank, _ = cad.profiled_shell_blanks()
+    assert all(face.geomType() == 'PLANE' for face in side_blank.Faces())
+
+    solid_parts = {piece.part.number: piece.shape for piece in cad.assemble(cad.make_parts())
+                   if piece.part.number in {'P01', 'P02', 'P03', 'P04', 'P05', 'P06'}}
+    for first, second in combinations(solid_parts, 2):
+        assert solid_parts[first].intersect(solid_parts[second]).Volume() < .0001, (first, second)
+
+    width, depth = cad.WIDTH, cad.DEPTH
+    top = solid_parts['P05']
+    for name, far_x in [('P03', False), ('P04', True)]:
+        wall = solid_parts[name]
+
+        def sample(x, y, z, far_y):
+            return wall.isInside((width - x if far_x else x, depth - y if far_y else y, z))
+
+        for far_y in (False, True):
+            # The inner cheek is square at the same station at both ends and heights.
+            for y in (side_end + .035, 20.2, 22.5, 24.8, outer_end - .035):
+                for z in (cad.WALL_Z + 75, relief_height - .05, relief_height + .05, seat - .05):
+                    assert sample(shoulder + .035, y, z, far_y), (name, y, z)
+                    assert not sample(shoulder - .035, y, z, far_y), (name, y, z)
+            for z in (cad.WALL_Z + 75, relief_height - .05):
+                assert sample(shoulder - .035, outer_end + .035, z, far_y)
+                assert not sample(shoulder - .035, outer_end - .035, z, far_y)
+            for y in (outer_end + .1, 32, 43):
+                assert sample(shoulder - .035, y, relief_height - .035, far_y)
+                assert not sample(shoulder - .035, y, relief_height + .035, far_y)
+                assert sample(shoulder + .035, y, seat - .035, far_y)
+        for distance in (1, 3, 7):
+            assert top.translate((0, 0, distance)).intersect(wall).Volume() < .0001
+
+    for name, direction in [('P01', -1), ('P02', 1)]:
+        for distance in (.2, 2.5, 6.5, 10):
+            moved = solid_parts[name].translate((0, direction * distance, 0))
+            for flank in ('P03', 'P04'):
+                assert moved.intersect(solid_parts[flank]).Volume() < .0001, (name, flank, distance)
+
+    radius = cad.SHELL_R
+    for rise in (.6, 4, 6.2, 8, 14):
+        z = cad.ROOF_Z - radius + rise
+        for y in (19.6, 21.5, 24.5, 28.0):
+            x = radius - sqrt(radius**2 - rise**2 - max(radius - y, 0)**2)
+            for reflected_y in (y, depth - y):
+                assert top.isInside((x + .045, reflected_y, z))
+                assert top.isInside((width - x - .045, reflected_y, z))
+                assert not top.isInside((x - .045, reflected_y, z))
+                assert not top.isInside((width - x + .045, reflected_y, z))
+    print('Four square side laps checked above and below the roof rebate. Front and rear withdrawal and roof lift pass. The exterior roof radius matches the original envelope.')
+
+
+if __name__ == '__main__':
+    verify()

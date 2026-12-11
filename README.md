@@ -1,15 +1,15 @@
 # RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 R11 pet home. The carrying grip uses a finer surface mesh. The tambour's 18 mm tongue engages the deeper sill by 17.48 mm and the door still passes 5.44 mm below the carrying-handle cup in CAD.
+A touch-friendly workbench for the full-size PP42 R12 pet home. Each side panel has straight upper and end rebates machined from the same 6.25 mm shoulder datum. The roof skirt has local clearance cuts inside the corners. The rounded front and back returns seat against the squared side laps.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
 - **Fullscreen** fills the viewport with the assembly. Click or swipe the bottom **Controls** tab to show or tuck away the controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
-- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R11 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
+- **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R12 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
 - The Parts menu includes 32 enclosure and cover pieces and 138 fastener pieces, including the 16 printable vent bolts and nuts. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.
 - Import and name local STL, OBJ/MTL, GLB/glTF, PLY, FBX, 3MF, DAE, STEP/STP, IGES/IGS, and BREP models. Select one model and its companion files. Imports are saved in this browser using IndexedDB. Imported files support individual inspection and manual and exploded views.
 
-## R11 assembly order
+## R12 assembly order
 
 Dry-fit the shell, base, and roof first. Check the wall diagonals, all 14 base locators, and the ten L-tab hole pairs.
 
@@ -29,7 +29,7 @@ Reverse playback retraces the CAD motions. The wall and floor joints are bonded 
 
 ## Hardware references
 
-The viewer uses nominal geometry for metal fasteners. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The vent bolts use a custom Ø6.16 × 1.50 mm coarse thread. The roof cap bead is Ø11.74 mm in its free state and fits a nominal Ø11.50 mm counterbore. The ZIP has the detailed print models.
+The viewer uses nominal geometry for metal fasteners. Use the [drill map](cad/Drill_Map_mm.csv) and [joinery map](cad/Joinery_Map_mm.csv) for the fastener and locator coordinates. The vent bolts use a custom Ø6.16 × 1.50 mm coarse thread. The roof cap bead is Ø11.74 mm in its free state and fits a nominal Ø11.50 mm counterbore. The ZIP has a compact flat-layout STL and full-detail 3MF and individual print models.
 
 | Application | Specification | Source drawing |
 | --- | --- | --- |

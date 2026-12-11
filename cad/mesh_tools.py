@@ -10,6 +10,12 @@ from screen_profile import HOLE_ROUND
 STL_FACET = [('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')]
 
 
+def simplify_mesh(vertices, faces, tolerance):
+    solid = manifold.Manifold(manifold.Mesh64(np.ascontiguousarray(vertices), faces.astype(np.uint64)))
+    mesh = solid.as_original().simplify(tolerance).to_mesh64()
+    return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)
+
+
 def diamond_outline(x, y, rx, ry):
     corners = np.array([(rx, 0), (0, ry), (-rx, 0), (0, -ry)], dtype=float)
     points = []
