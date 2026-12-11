@@ -1,4 +1,4 @@
-"""PP-42 R16. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R17. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -42,6 +42,7 @@ HANDLE_LIP_R = 1.50
 FOOT_GROUND_LIP_R = 1.0
 GEOMETRY_TOLERANCE = 1e-5
 DOOR_W, DOOR_H, DOOR_R = (dimension * INCH for dimension in (34, 23, 2.8))
+DOOR_HEADER_BEVEL = 8.0
 VENT_W, VENT_H, VENT_R = (dimension * INCH for dimension in (14, 20, 2.5))
 VENT_LEDGE, VENT_REBATE_DEPTH = fit.VENT_LEDGE, fit.VENT_REBATE_DEPTH
 
@@ -208,6 +209,19 @@ def round_opening(shape, center, width, depth, face_z, radius):
                 and bounds.ymax <= y + depth / 2 + GEOMETRY_TOLERANCE):
             edges.append(edge)
     return shape.fillet(radius, edges)
+
+
+def relieve_door_header(panel, center):
+    # In this machining frame z = 0 is the inside face. Shifting the
+    # rounded opening upwards as the tool approaches that face produces
+    # a 45° lead-in across the header and into the upper corners.
+    x, y = center
+    outline = (cq.Sketch().rect(DOOR_W, DOOR_H).vertices().fillet(DOOR_R)
+               ._faces.Faces()[0].outerWire())
+    reach = DOOR_HEADER_BEVEL + 1
+    start = outline.translate((x, y + reach, -1))
+    tool = cq.Solid.extrudeLinear(start, [], (0, -reach, reach))
+    return panel.cut(tool).clean()
 
 
 def profiled_shell_blanks():
@@ -461,6 +475,7 @@ def make_parts():
     front = wide_blank.cut(rounded_box(DOOR_W, DOOR_H, DOOR_R, -1, BOARD + 1, front_center))
     front = round_opening(front, front_center, DOOR_W, DOOR_H, BOARD, ENTRY_LIP_R)
     front = round_opening(front, front_center, DOOR_W, DOOR_H, 0, ENTRY_LIP_R)
+    front = relieve_door_header(front, front_center)
     upright_mortises = slot_profiles(corner_mortise_frames(), MORTISE_LENGTH, MORTISE_WIDTH,
                                     -MORTISE_DEPTH, 0.5)
     wide_tabs = top_tenon_frames(WIDE_TENON_STATIONS)
@@ -712,7 +727,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=PRINT_CHORD
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R16 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R17 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -965,7 +980,7 @@ def build(directory):
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
     write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R16_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R17_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -985,7 +1000,7 @@ def build(directory):
                                                tolerance=.020)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R16.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R17.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

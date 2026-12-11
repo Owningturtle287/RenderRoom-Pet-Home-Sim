@@ -15,6 +15,28 @@ def rounded_clearance(x, z):
     return cad.DOOR_R - np.hypot(corner_x, corner_z)
 
 
+def verify_header_bevel():
+    center = (cad.WIDTH / 2, cad.WALL_H / 2)
+    x, y = center
+    header = y + cad.DOOR_H / 2
+    depth = cad.DOOR_HEADER_BEVEL
+    blank, *_ = cad.profiled_shell_blanks()
+    opening = cad.rounded_box(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R, -1, cad.BOARD + 1, center)
+    original = blank.cut(opening)
+    for face in (cad.BOARD, 0):
+        original = cad.round_opening(original, center, cad.DOOR_W, cad.DOOR_H, face, cad.ENTRY_LIP_R)
+    relieved = cad.relieve_door_header(original, center)
+    removed = original.cut(relieved)
+    bounds = removed.BoundingBox()
+    assert 20_000 < removed.Volume() < 30_000
+    assert bounds.zmax <= depth + .001 and bounds.ymin >= header - cad.DOOR_R - .001
+    for z in (.02, 2, 4, 6, 7.9):
+        edge = header + depth - z
+        assert not relieved.isInside((x, edge - .04, z))
+        assert relieved.isInside((x, edge + .04, z))
+    print(f"Inside header bevel verified at {depth:g} mm × 45°. The cut ends {cad.BOARD - depth:.2f} mm from the exterior face.")
+
+
 def verify(vertices, faces):
     hinges = hinge_stations()
     sampled = vertices[faces]
@@ -125,6 +147,7 @@ def verify(vertices, faces):
 
 
 if __name__ == '__main__':
+    verify_header_bevel()
     cache = Path(__file__).with_name('mesh_cache.npz')
     if cache.exists():
         with np.load(cache) as saved:

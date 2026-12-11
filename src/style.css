@@ -24,8 +24,7 @@ a { color: var(--green); }
 .topbar { min-height: 68px; display: flex; justify-content: space-between; align-items: center; padding: 11px max(26px, calc((100% - 1400px) / 2)); border-bottom: 1px solid var(--line); background: #fff; gap: 15px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 780; font-size: 16px; line-height: 1.15; letter-spacing: -.025em; white-space: nowrap; }
 .brand small { display: block; color: #586b60; font-size: 9px; font-weight: 700; letter-spacing: .11em; margin-top: 4px; }
-.brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: #254d40; color: #f5fbf3; }
-.brand-mark svg { width: 22px; height: 22px; }
+.brand-mark { width: 36px; height: 36px; flex: none; object-fit: contain; border-radius: 9px; background: #000; }
 .header-actions, .heading-tools { display: flex; gap: 9px; align-items: center; }
 .model-select { width: min(24vw, 235px); min-width: 150px; }
 button.primary { background: var(--green); color: #fff; border-color: var(--green); }

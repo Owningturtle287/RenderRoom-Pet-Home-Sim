@@ -1,4 +1,4 @@
-"""Export the PP42 R16 assembly and playback datums."""
+"""Export the PP42 R17 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -16,7 +16,7 @@ from door_latches import DROP, STROKE
 from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 
-REVISION = "R16"
+REVISION = "R17"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -126,6 +126,8 @@ def component_record(item):
             approach = (0, 0, 130 if key == "P09" else 176)
         if key == "P05":
             approach = (0, 0, 150)
+        if key == "P01":
+            record["spec"] = f"{cad.DOOR_HEADER_BEVEL:g} mm × 45° inside doorway-header bevel"
         if key == "P02":
             record["spec"] = f"{BACK_LEDGE_PROJECTION:g} mm integral support ledge for the stowed door"
         return record | dict(label=label, spread=spread, approach=approach, window=window, group=group, track=track)
