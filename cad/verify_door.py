@@ -1,4 +1,4 @@
-"""Check guide clearance and the deeper tongue throughout R11 travel."""
+"""Check the door, sill and integral rear shelf throughout travel."""
 from pathlib import Path
 
 import numpy as np
@@ -27,16 +27,21 @@ def verify(vertices, faces):
     door_x = (cad.WIDTH - track.DOOR_WIDTH) / 2
     global_center_x, cup_center_y = cad.ROOF_CENTER
     outer_limit = cad.BOARD + track.LEDGE_PROJECTION
+    rear_ledge = track.back_ledge(cad.WIDTH, cad.DEPTH, cad.BOARD)
+    rear_bounds = rear_ledge.BoundingBox()
+    closed_pose = track.CurtainPose(vertices, hinges)
+    shut, opened = closed_pose.at(), closed_pose.at(track.TRAVEL)
     is_edge = (sampled[:, :, 0] + door_x <= outer_limit + .1) | (sampled[:, :, 0] >= track.DOOR_WIDTH + door_x - outer_limit - .1)
     is_cup_span = abs(sampled[:, :, 0] + door_x - global_center_x) <= cad.CUP_W / 2 + 4
     grip = (min_z < track.PULL_PIVOT + 2)
-    mask = is_edge.any(axis=1) | is_cup_span.any(axis=1) | grip
+    reaches_rear = (opened[faces, 1] >= rear_bounds.ymin - 1.0).any(axis=1)
+    mask = is_edge.any(axis=1) | is_cup_span.any(axis=1) | grip | reaches_rear
     subset = np.unique(faces[mask])
     # Posed samples are also interpolated from the animated triangle surfaces below.
     pose = track.CurtainPose(vertices[subset], hinges)
     by_triangle = np.searchsorted(subset, faces[mask])
     cap_z = cad.ROOF_Z - cad.ROOF_POCKET_DEPTH + cad.FLANGE_T - cad.CUP_H
-    handle_gap, face_gap, ledge_gap, shelf_gap = [float('inf')] * 4
+    handle_gap, face_gap, ledge_gap, shelf_gap, rear_gap = [float('inf')] * 5
     highest_rear = -float('inf')
 
     for travel in np.linspace(0, track.TRAVEL, 325):
@@ -61,15 +66,21 @@ def verify(vertices, faces):
             at_sill = (abs(x - global_center_x) <= 353) & (y >= cad.BOARD) & (y <= track.PATH_Y + 9.5) & (z <= track.POCKET_MOUTH)
             if at_sill.any() and travel > track.TONGUE_LENGTH:
                 shelf_gap = min(shelf_gap, z[at_sill].min() - track.POCKET_MOUTH)
+            at_rear_ledge = ((x >= rear_bounds.xmin) & (x <= rear_bounds.xmax)
+                             & (y >= rear_bounds.ymin) & (y <= rear_bounds.ymax))
+            if at_rear_ledge.any():
+                rear_gap = min(rear_gap, z[at_rear_ledge].min() - rear_bounds.zmax)
             highest_rear = max(highest_rear, y.max())
 
     assert handle_gap >= 5.3, handle_gap
     assert face_gap >= 0.6, face_gap
     assert ledge_gap >= 0.03, ledge_gap
     assert shelf_gap >= 0.0, shelf_gap
+    assert .10 <= rear_gap <= .20, rear_gap
     assert highest_rear < track.TRACK_END - .5, highest_rear
-    closed_pose = track.CurtainPose(vertices, hinges)
-    shut, opened = closed_pose.at(), closed_pose.at(track.TRAVEL)
+    rear_overlap = opened[:, 1].max() - rear_bounds.ymin
+    assert rear_overlap > 30.0, rear_overlap
+    assert shut[:, 1].max() < rear_bounds.ymin
     entry_top = cad.WALL_Z + (cad.WALL_H + cad.DOOR_H) / 2
     assert shut[:, 2].max() >= entry_top and opened[:, 2].min() >= entry_top - .02
     assert abs((track.PATH_Y - 3.8) - cad.BOARD - 5.15) < .01
@@ -77,6 +88,10 @@ def verify(vertices, faces):
     assert ledge.isValid() and len(ledge.Solids()) == 1
     assert abs(ledge.BoundingBox().xmax - cad.BOARD - track.LEDGE_PROJECTION) < .001
     ledge_top = track.PATH_TOP + track.LEDGE_FACE
+    end_gap = rear_bounds.xmin - ledge.BoundingBox().xmax
+    assert abs(end_gap - track.BACK_LEDGE_END_GAP) < .001
+    assert abs(rear_bounds.zmax - ledge_top) < .001
+    assert abs(cad.DEPTH - cad.BOARD - rear_bounds.ymin - track.BACK_LEDGE_PROJECTION) < .001
     at_ledge = (cad.BOARD + 24, 290)
     assert ledge.isInside((*at_ledge, ledge_top - track.LEDGE_THICKNESS + .05))
     assert not ledge.isInside((*at_ledge, ledge_top + .02))
@@ -85,6 +100,11 @@ def verify(vertices, faces):
     objects = {piece.part.number: piece.shape for piece in cad.assemble(parts)
                if not piece.part.hardware and piece.part.shape is not None}
     assert abs(objects['P09'].BoundingBox().zmin - cap_z) < .001
+    cup_to_ledge = rear_bounds.ymin - objects['P09'].BoundingBox().ymax
+    assert cup_to_ledge > 185.0
+    back = objects['P02']
+    assert len(back.Solids()) == 1 and back.isValid()
+    assert back.isInside((cad.WIDTH / 2, rear_bounds.ymin + 2, ledge_top - 2))
     for panel in ('P01', 'P03', 'P04'):
         for other in ('P02', 'P05', 'P06'):
             assert objects[panel].intersect(objects[other]).Volume() < .01, (panel, other)
@@ -95,6 +115,8 @@ def verify(vertices, faces):
         for x, y, z in placed[placed[:, 2] <= track.POCKET_MOUTH][::2]:
             assert not receiver.isInside((x + door_x, y, z)), (x, y, z, travel)
     print(f'325 positions checked. Cup clearance {handle_gap:.2f} mm; moving frame clearance {face_gap:.2f} mm; ledge relief {ledge_gap:.3f} mm.')
+    print(f'Integral rear ledge: {end_gap:.2f} mm to the side guides, {cup_to_ledge:.2f} mm to the handle flange, and '
+          f'{rear_gap:.2f} mm running clearance. Stowed door overlaps it by {rear_overlap:.2f} mm.')
     # The browser tessellation can omit the lowest point of the tapered
     # fillet by a few microns. Check the seating and the print datum separately.
     assert abs(shut[:, 2].min() - track.PATH_BOTTOM) < .015

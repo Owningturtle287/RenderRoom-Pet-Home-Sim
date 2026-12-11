@@ -27,6 +27,9 @@ LEDGE_PROJECTION = 25.4
 LEDGE_THICKNESS = 12.7
 # The 0.15 relief is relative to the carrier's neutral back plane.
 LEDGE_FACE = -.15
+BACK_LEDGE_PROJECTION = 38.1
+BACK_LEDGE_END_GAP = 6.35
+BACK_LEDGE_ROOT_THICKNESS = 19.05
 POCKET_MOUTH = 117.12
 POCKET_BOTTOM = 95.5
 
@@ -92,6 +95,29 @@ def guide_left(board):
     root = board - .70
     return guide_band(root, board + LEDGE_PROJECTION - root, LEDGE_FACE - LEDGE_THICKNESS,
                       LEDGE_FACE, GUIDE_START, TRACK_END)
+
+
+def back_ledge(width, depth, board):
+    """Integral rear bearing shelf, in the enclosure coordinate system."""
+    inner_face = depth - board
+    front = inner_face - BACK_LEDGE_PROJECTION
+    end = board + LEDGE_PROJECTION + BACK_LEDGE_END_GAP
+    top = PATH_TOP + LEDGE_FACE
+    # Match the side bearing plane. Ease the entering edge and taper the
+    # underside to a thicker root, which overlaps the rear panel for fusion.
+    lead_in = 1.0
+    section = [
+        (front, top - lead_in),
+        (front + lead_in, top),
+        (inner_face + 1, top),
+        (inner_face + 1, top - BACK_LEDGE_ROOT_THICKNESS),
+        (inner_face - 4, top - BACK_LEDGE_ROOT_THICKNESS),
+        (inner_face - 14, top - LEDGE_THICKNESS),
+        (front + lead_in, top - LEDGE_THICKNESS),
+        (front, top - LEDGE_THICKNESS + lead_in),
+    ]
+    return (cq.Workplane("YZ", origin=(end, 0, 0)).polyline(section).close()
+            .extrude(width - 2 * end).val())
 
 
 def sill_receiver(width, board):

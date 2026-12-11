@@ -1,4 +1,4 @@
-"""PP-42 R15. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R16. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -470,10 +470,11 @@ def make_parts():
     rear = add_base_tabs(insert_ports(rear, ROOF_WIDE_SCREWS), BASE_WIDE_STATIONS)
     front = add_integral_l_tabs(front, L_WIDE_STATIONS)
     rear = add_integral_l_tabs(rear, L_WIDE_STATIONS)
-    front_frame, _, left_frame, right_frame, _, _ = shell_frames()
+    front_frame, rear_frame, left_frame, right_frame, _, _ = shell_frames()
     receiver = track.sill_receiver(WIDTH, BOARD).moved(front_frame.inverse)
     pockets = [pocket.moved(front_frame.inverse) for pocket in latch.pocket_pair(WIDTH)]
     front = front.fuse(receiver).cut(*pockets).clean()
+    rear = rear.fuse(track.back_ledge(WIDTH, DEPTH, BOARD).moved(rear_frame.inverse)).clean()
 
     side_center = (SIDE_D / 2, WALL_H / 2)
     rebate_w, rebate_h = VENT_W + 2 * VENT_LEDGE, VENT_H + 2 * VENT_LEDGE
@@ -493,7 +494,7 @@ def make_parts():
     right_guide = left_guide.mirror("YZ", (WIDTH / 2, 0, 0))
     left = flank.fuse(left_guide.moved(left_frame.inverse)).clean()
     right = flank.fuse(right_guide.moved(right_frame.inverse)).clean()
-    assert all(shape.isValid() and len(shape.Solids()) == 1 for shape in (front, left, right))
+    assert all(shape.isValid() and len(shape.Solids()) == 1 for shape in (front, rear, left, right))
 
     roof_opening = rounded_box(CUP_W + 2 * ROUTER_FIT, CUP_D + 2 * ROUTER_FIT,
                               CUP_R + ROUTER_FIT, -1, BOARD + 1, ROOF_CENTER)
@@ -711,7 +712,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=PRINT_CHORD
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R15 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R16 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -964,7 +965,7 @@ def build(directory):
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
     write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R15_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R16_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -984,7 +985,7 @@ def build(directory):
                                                tolerance=.020)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R15.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R16.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

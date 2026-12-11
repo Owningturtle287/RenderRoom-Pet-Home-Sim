@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r15/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r16/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R15 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R16 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();

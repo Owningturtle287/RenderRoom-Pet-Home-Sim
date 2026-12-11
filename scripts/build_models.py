@@ -1,4 +1,4 @@
-"""Export the PP42 R15 assembly and playback datums."""
+"""Export the PP42 R16 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_latches import DROP, STROKE
-from door_system import DOOR_WIDTH, travel_spec
+from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 
-REVISION = "R15"
+REVISION = "R16"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -26,7 +26,7 @@ DIN_985 = "https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161
 # Mounting windows are measured along the timeline. 0–1 is the first action.
 PANEL_MOTION = {
     "P01": ("Front panel and door sill", "Panels", (0, -245, 0), (.25, .43), "wall"),
-    "P02": ("Back panel", "Panels", (0, 245, 0), (.89, 1.0), "wall"),
+    "P02": ("Back panel with support ledge", "Panels", (0, 245, 0), (.89, 1.0), "wall"),
     "P03": ("Left panel and guide", "Panels", (-250, 0, 0), (0, .27), "wall"),
     "P04": ("Right panel and guide", "Panels", (250, 0, 0), (.04, .30), "wall"),
     "P05": ("Roof panel", "Panels", (0, 0, 320), (5.0, 5.21), "roof"),
@@ -126,6 +126,8 @@ def component_record(item):
             approach = (0, 0, 130 if key == "P09" else 176)
         if key == "P05":
             approach = (0, 0, 150)
+        if key == "P02":
+            record["spec"] = f"{BACK_LEDGE_PROJECTION:g} mm integral support ledge for the stowed door"
         return record | dict(label=label, spread=spread, approach=approach, window=window, group=group, track=track)
 
     name, group, spec, source, window, distance, track, route = HARDWARE[key]
