@@ -1,4 +1,4 @@
-"""Export the PP42 R19 assembly and playback datums."""
+"""Export the PP42 R20 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -16,7 +16,7 @@ from door_latches import DROP, STROKE
 from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 
-REVISION = "R19"
+REVISION = "R20"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -173,7 +173,7 @@ def build(destination):
                         x=[1, 0, 0], z=[0, 0, 1], hardware=False, label="Segmented diamond-mesh door",
                         door=True, group="Door", spread=[0, -285, 0], approach=[0, 0, 0],
                         window=[.46, .81], track="wall",
-                        spec="Flexible curtain · front cup and low-profile inner cup pull · tapered sill tongue"))
+                        spec="Flexible curtain · front cup and rounded inner grip with shallow finger scoop · tapered sill tongue"))
     capped_height = cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13
     manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, capped_height], parts=records,
                     door=travel_spec(hinge_stations()))

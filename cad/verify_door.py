@@ -5,7 +5,7 @@ import numpy as np
 
 import door_system as track
 from door_mesh import (
-    REAR_GRIP_LIP, REAR_GRIP_PROJECTION, REAR_GRIP_ROOT_RIM, REAR_GRIP_WIDTH,
+    REAR_GRIP_LIP, REAR_GRIP_PROJECTION, REAR_GRIP_SCOOP_DEPTH, REAR_GRIP_WIDTH,
     animation_mesh, hinge_stations, rear_pull_grip, shape_mesh,
 )
 from screen_profile import WIDTH as PULL_WIDTH
@@ -116,13 +116,13 @@ def verify(vertices, faces):
     assert REAR_GRIP_WIDTH - 2 < np.ptp(vertices[rear_grip, 0]) < REAR_GRIP_WIDTH + 2
     cup = rear_pull_grip()
     assert cup.isValid() and len(cup.Solids()) == 1
-    for x in (PULL_WIDTH / 2 - 55, PULL_WIDTH / 2, PULL_WIDTH / 2 + 55):
-        # Across the wide lip, the upper side admits fingertips and the
-        # outward-facing surface gives them a ledge to pull against.
-        at_hook = REAR_GRIP_ROOT_RIM + 4
-        assert not cup.isInside((x, at_hook, -1.5))
-        assert cup.isInside((x, at_hook, -10))
-        assert not cup.isInside((x, REAR_GRIP_LIP + 1, -10))
+    middle = PULL_WIDTH / 2
+    scoop_floor = REAR_GRIP_LIP - REAR_GRIP_SCOOP_DEPTH
+    assert cup.isInside((middle, scoop_floor - .5, -10.6))
+    assert not cup.isInside((middle, scoop_floor + .5, -10.6))
+    for x in (middle - 55, middle + 55):
+        assert cup.isInside((x, REAR_GRIP_LIP - 3, -10.6))
+    assert cup.isInside((middle, REAR_GRIP_LIP - 3, -18))
     assert abs((track.PATH_Y - 3.8) - cad.BOARD - 5.15) < .01
     ledge = track.guide_left(cad.BOARD)
     assert ledge.isValid() and len(ledge.Solids()) == 1

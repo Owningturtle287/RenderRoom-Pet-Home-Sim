@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r19/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r20/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R19 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R20 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -124,22 +124,27 @@ export function createScene(host, labels, onPick) {
   const ray = new T.Raycaster();
   const point = new T.Vector2();
   let tap = null;
+  const moved = (event) => Math.hypot(tap.x - event.clientX, tap.y - event.clientY) > 7;
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    tap = event.isPrimary && event.button === 0 ? [event.clientX, event.clientY] : null;
+    tap = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  });
+  renderer.domElement.addEventListener('pointermove', (event) => {
+    if (tap?.id === event.pointerId && moved(event)) tap = null;
   });
   renderer.domElement.addEventListener('pointercancel', () => { tap = null; });
   renderer.domElement.addEventListener('pointerup', (event) => {
-    if (!tap || !event.isPrimary || Math.hypot(tap[0] - event.clientX, tap[1] - event.clientY) > 7) return;
+    if (tap?.id !== event.pointerId) return;
+    const dragged = moved(event);
     tap = null;
+    if (dragged) return;
     const rect = renderer.domElement.getBoundingClientRect();
     point.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
     ray.setFromCamera(point, camera);
     const seen = ray.intersectObjects(entries.filter((entry) => entry.node.visible).map((entry) => entry.node));
     const picked = seen.find(hit => !sectionActive || cutPlane.distanceToPoint(hit.point) >= -1e-5);
-    if (!picked) return;
-    let node = picked.object;
+    let node = picked?.object;
     while (node && !node.userData.partId) node = node.parent;
-    if (node?.userData.partId) onPick(node.userData.partId);
+    onPick(node?.userData.partId ?? '');
   });
 
   let entries = [];

@@ -171,10 +171,12 @@ function laterFit(direction = ui.camera.value, room = false) {
 
 function selectPart(id) {
   if (!current) return;
+  const clearedIsolation = !id && Boolean(state.isolated);
   if (id !== state.selected && state.isolated) state.isolated = '';
   state.selected = id;
   updateScene();
   updateUI();
+  if (clearedIsolation) laterFit();
 }
 
 function stop() {
@@ -334,7 +336,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R19 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R20 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
@@ -406,12 +408,7 @@ ui.isolate.addEventListener('click', () => {
   updateUI();
   laterFit();
 });
-ui['show-all'].addEventListener('click', () => {
-  const wasIsolated = Boolean(state.isolated);
-  state.isolated = '';
-  selectPart('');
-  if (wasIsolated) laterFit();
-});
+ui['show-all'].addEventListener('click', () => selectPart(''));
 ui['manual-toggle'].addEventListener('click', () => {
   if (!state.selected) return;
   state.isolated = '';

@@ -2,6 +2,7 @@ from math import pi
 
 import cadquery as cq
 import numpy as np
+from cadquery.func import loft
 
 from door_system import DOOR_HEIGHT, DOOR_WIDTH, FIRST_HINGE, FLEX_HALF, RAIL_HEIGHT, TONGUE_LENGTH
 from door_latches import guide_pair
@@ -17,6 +18,7 @@ RAIL_DEPTH = 6.8
 PULL_DEPTH = 17.8
 REAR_GRIP_WIDTH, REAR_GRIP_PROJECTION = 190.0, 24.0
 REAR_GRIP_LIP, REAR_GRIP_ROOT_RIM = 41.5, 34.0
+REAR_GRIP_SCOOP_WIDTH, REAR_GRIP_SCOOP_DEPTH = 134.0, 5.0
 TONGUE_ROOT = 684.0
 TONGUE_TIP = 672.0
 TONGUE_ROOT_THICKNESS = 6.8
@@ -84,15 +86,31 @@ def rear_cup_outline(width, height, rim, depth):
 
 
 def rear_pull_grip():
-    """A solid cup-shaped pull with a hookable lip facing the back when stowed."""
-    return cq.Solid.makeLoft([
+    """A rounded pull with a shallow scoop on the accessible side of the lip."""
+    dome = loft([
         rear_cup_outline(REAR_GRIP_WIDTH, 28, REAR_GRIP_ROOT_RIM, 1),
         rear_cup_outline(REAR_GRIP_WIDTH - 2, 31, 39, -5),
         rear_cup_outline(REAR_GRIP_WIDTH - 18, 30, REAR_GRIP_LIP, -11),
         rear_cup_outline(REAR_GRIP_WIDTH - 46, 24, REAR_GRIP_LIP - 1, -18),
-        rear_cup_outline(REAR_GRIP_WIDTH - 88, 15, REAR_GRIP_LIP - 4, -22),
-        rear_cup_outline(REAR_GRIP_WIDTH - 122, 7, REAR_GRIP_LIP - 8, -REAR_GRIP_PROJECTION),
-    ])
+        rear_cup_outline(REAR_GRIP_WIDTH - 88, 16, 37.5, -22),
+        rear_cup_outline(REAR_GRIP_WIDTH - 131, 9, 34.5, -23.6),
+        cq.Vertex.makeVertex(WIDTH / 2, 30.2, -REAR_GRIP_PROJECTION),
+    ], cap=True, compat=False)
+    # Open a small elliptical recess into the face behind the lip. The cut
+    # stays above the base of the grip and leaves the crown and sides intact.
+    scoop_radius = 12.0
+    scoop_y = REAR_GRIP_LIP + scoop_radius - REAR_GRIP_SCOOP_DEPTH
+    cutter = cq.Solid.makeSphere(1, angleDegrees1=-90, angleDegrees2=90).transformGeometry(cq.Matrix([
+        [REAR_GRIP_SCOOP_WIDTH / 2, 0, 0, WIDTH / 2],
+        [0, scoop_radius, 0, scoop_y],
+        [0, 0, 8.4, -10.6],
+        [0, 0, 0, 1],
+    ]))
+    recessed = dome.cut(cutter)
+    scoop_rim = [edge for edge in recessed.Edges()
+                 if edge.BoundingBox().ymin > REAR_GRIP_LIP - REAR_GRIP_SCOOP_DEPTH - .4
+                 and edge.BoundingBox().zmin > -20 and edge.BoundingBox().zmax < -2]
+    return recessed.fillet(.85, scoop_rim).clean()
 
 
 def pull_rail_cad():
