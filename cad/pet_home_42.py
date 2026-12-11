@@ -1,4 +1,4 @@
-"""PP-42 R08. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R09. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -656,7 +656,7 @@ def mesh_shape(shape, normalize=True, include_datum=False):
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R08 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R09 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", sum(len(faces) for _, _, faces, _ in meshes)))
         for _, vertices, faces, offset in meshes:
             points = vertices[faces] + np.asarray(offset)
@@ -829,7 +829,7 @@ def write_joinery_map(path):
 
 
 def build(directory):
-    from door_mesh import shape_mesh
+    from door_mesh import animation_mesh, hinge_stations, shape_mesh
 
     directory.mkdir(parents=True, exist_ok=True)
     stl_dir = directory / "STL"
@@ -864,7 +864,7 @@ def build(directory):
     layout.append((p08[0], flat, door_faces, (25.0, layout_top + 25.0, 0)))
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R08_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R09_Rigid_CAD_Parts")
     for item in fabricated:
         assembly.add(item.part.shape, loc=item.location, name=item.name,
                      color=cq.Color(item.part.color))
@@ -877,8 +877,14 @@ def build(directory):
         installed_meshes.append((item.name, vertices @ rotation.T, faces, translation))
     assembly.export(str(directory / "PP42_Assembly.step"), "STEP")
     door_placing = ((WIDTH - track.DOOR_WIDTH) / 2, 0, 0)
-    installed_meshes.append((p08[0], track.pose_vertices(door_vertices), door_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R08.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    anim_vertices, anim_faces = animation_mesh(door_vertices, door_faces)
+    posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
+    # Binary STL stores float32 coordinates. Discard slivers whose short edge
+    # rounds to a single vertex after the enclosure placement.
+    a, b, c = np.moveaxis((posed_door + door_placing).astype(np.float32)[anim_faces], 1, 0)
+    distinct = (a != b).any(axis=1) & (b != c).any(axis=1) & (c != a).any(axis=1)
+    installed_meshes.append((p08[0], posed_door, anim_faces[distinct], door_placing))
+    write_stl(directory / "PP42_Assembly_R09.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

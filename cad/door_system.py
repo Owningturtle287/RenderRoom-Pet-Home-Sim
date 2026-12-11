@@ -10,40 +10,68 @@ DOOR_HEIGHT = 612.6  # bottom of tongue to top of curtain
 ORIGINAL_BODY_BOTTOM = 117.64
 TONGUE_LENGTH = 12.0
 PATH_BOTTOM = ORIGINAL_BODY_BOTTOM - TONGUE_LENGTH
-PATH_Y = 54.5
+PATH_Y = 28.0
 PATH_TOP = 701.10
-RADIUS = 47.0
+RADIUS = 60.0
 PATH_KNEE = PATH_TOP - RADIUS
 VERTICAL = PATH_KNEE - PATH_BOTTOM
 CURVE_END = VERTICAL + pi * RADIUS / 2
 TRACK_END = 686.0
 GUIDE_START = 166.0
 TRAVEL = CURVE_END + TRACK_END - (PATH_Y + RADIUS) - DOOR_HEIGHT - 1.0
-PULL_PIVOT = TONGUE_LENGTH + 57.0
-GUIDE_OUTSIDE = (-4.4, 8.0)
-GUIDE_CLEAR = (-1.15, 5.2)
-GUIDE_WEB_X, GUIDE_TIP_X = 22.85, 35.6
+RAIL_HEIGHT = 44.0
+FIRST_HINGE = 46.5
+PULL_PIVOT = TONGUE_LENGTH + FIRST_HINGE
+FLEX_HALF = 2.0
+LEDGE_PROJECTION = 25.4
+LEDGE_THICKNESS = 12.7
+# The 0.15 relief is relative to the carrier's neutral back plane.
+LEDGE_FACE = -.15
 POCKET_MOUTH = 117.12
 POCKET_BOTTOM = 101.5
 
 
-def travel_spec():
+def travel_spec(hinges=()):
     return dict(y=PATH_Y, bottom=PATH_BOTTOM, top=PATH_TOP, radius=RADIUS,
                 knee=PATH_KNEE, vertical=VERTICAL, curveEnd=CURVE_END, travel=TRAVEL,
-                height=DOOR_HEIGHT, pivot=PULL_PIVOT)
+                height=DOOR_HEIGHT, pivot=PULL_PIVOT, hinges=list(hinges), flex=FLEX_HALF)
 
 
-def pose_vertices(vertices, travel=0.0):
-    """Flat mesh axes are X across, Y toward the outside, Z from the tongue tip."""
-    x, y, height = vertices.T
-    station = np.maximum(height, PULL_PIVOT) + travel
-    tail = np.minimum(height - PULL_PIVOT, 0)
+def frames(station):
     angle = np.clip((station - VERTICAL) / RADIUS, 0, pi / 2)
-    side, up = np.cos(angle), np.sin(angle)
-    depth = PATH_Y + RADIUS * (1 - side) + np.maximum(station - CURVE_END, 0)
-    elevation = PATH_KNEE + RADIUS * up + np.minimum(station - VERTICAL, 0)
-    return np.column_stack((x, depth + y * side + tail * up,
-                            elevation - y * up + tail * side))
+    c, s = np.cos(angle), np.sin(angle)
+    y = PATH_Y + RADIUS * (1 - c) + np.maximum(station - CURVE_END, 0)
+    z = PATH_KNEE + RADIUS * s + np.minimum(station - VERTICAL, 0)
+    return y, z, c, s
+
+
+class CurtainPose:
+    """Rigid section frames blended only over each 4 mm living hinge web."""
+
+    def __init__(self, vertices, hinges):
+        self.x, self.depth, height = vertices.T
+        hinges = np.asarray(hinges)
+        self.centers = np.r_[PULL_PIVOT, (hinges[:-1] + hinges[1:]) / 2, (hinges[-1] + DOOR_HEIGHT) / 2]
+        nominal = np.searchsorted(hinges, height)
+        self.left = np.where((nominal > 0) & (height < hinges[np.maximum(nominal - 1, 0)] + FLEX_HALF),
+                             nominal - 1, nominal)
+        self.right = np.minimum(self.left + 1, len(hinges))
+        transition = hinges[np.minimum(self.left, len(hinges) - 1)]
+        fraction = np.clip((height - transition + FLEX_HALF) / (2 * FLEX_HALF), 0, 1)
+        self.blend = fraction * fraction * (3 - 2 * fraction)
+        self.left_arm = height - self.centers[self.left]
+        self.right_arm = height - self.centers[self.right]
+
+    def at(self, travel=0.0):
+        y, z, c, s = frames(self.centers + travel)
+
+        def apply(index, arm):
+            return y[index] + self.depth * c[index] + arm * s[index], z[index] - self.depth * s[index] + arm * c[index]
+
+        left_y, left_z = apply(self.left, self.left_arm)
+        right_y, right_z = apply(self.right, self.right_arm)
+        return np.column_stack((self.x, left_y + (right_y - left_y) * self.blend,
+                                left_z + (right_z - left_z) * self.blend))
 
 
 def guide_band(x, thickness, near, far, start, end):
@@ -62,17 +90,8 @@ def guide_band(x, thickness, near, far, start, end):
 
 def guide_left(board):
     root = board - .70
-    outside = guide_band(root, GUIDE_TIP_X - root, *GUIDE_OUTSIDE, GUIDE_START, TRACK_END)
-    slot = guide_band(GUIDE_WEB_X, GUIDE_TIP_X - GUIDE_WEB_X + 2, *GUIDE_CLEAR,
-                      GUIDE_START - 1, TRACK_END + 2)
-    # The open rear mouth flares over 7 mm for bottom-rail-first loading.
-    flare = (cq.Workplane("YZ", origin=(GUIDE_WEB_X, 0, 0))
-             .moveTo(TRACK_END - 7, PATH_TOP + GUIDE_CLEAR[0])
-             .lineTo(TRACK_END + 0.5, PATH_TOP + GUIDE_CLEAR[0] - 1.3)
-             .lineTo(TRACK_END + 0.5, PATH_TOP + GUIDE_CLEAR[1] + 1.3)
-             .lineTo(TRACK_END - 7, PATH_TOP + GUIDE_CLEAR[1]).close()
-             .extrude(GUIDE_TIP_X - GUIDE_WEB_X + 2).val())
-    return outside.cut(slot.fuse(flare)).clean()
+    return guide_band(root, board + LEDGE_PROJECTION - root, LEDGE_FACE - LEDGE_THICKNESS,
+                      LEDGE_FACE, GUIDE_START, TRACK_END)
 
 
 def sill_receiver(width, board):
@@ -92,7 +111,7 @@ def sill_receiver(width, board):
         rectangle(POCKET_BOTTOM - 1, 674.4, -5.55, 1.30),
         rectangle(105.2, 675.0, -5.65, 1.30),
         rectangle(115.75, 686.0, -7.90, 1.30),
-        rectangle(POCKET_MOUTH + 1, 690.2, -9.05, 2.35),
+        rectangle(POCKET_MOUTH + 1, 690.2, -8.35, 2.35),
     ], ruled=True)
     receiver = outer.cut(slot)
     bridges = [cq.Solid.makeBox(10, PATH_Y + 10.3 - board + .85, 3.4,

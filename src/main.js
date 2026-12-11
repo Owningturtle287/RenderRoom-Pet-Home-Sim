@@ -141,7 +141,7 @@ function moveProgress(value, button = '') {
   updateUI();
 }
 
-runtime?.tick((dt) => {
+runtime?.tick((dt, elapsed) => {
   if (!animation && !doorAnimation) return;
   if (animation) {
     const tween = animation;
@@ -153,7 +153,7 @@ runtime?.tick((dt) => {
   }
   if (doorAnimation) {
     const tween = doorAnimation;
-    tween.elapsed += dt * state.speed;
+    tween.elapsed += elapsed * state.speed;
     const progress = clamp(tween.elapsed / Math.max(.18, 2.2 * Math.abs(tween.to - tween.from)));
     state.doorPosition = mix(tween.from, tween.to, smooth(progress));
     if (progress === 1) doorAnimation = null;
@@ -222,7 +222,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R08 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R09 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {

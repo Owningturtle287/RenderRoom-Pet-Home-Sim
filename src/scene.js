@@ -18,9 +18,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r08/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r09/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R08 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R09 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -297,9 +297,10 @@ export function createScene(host, onPick) {
 
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min((now - last) / 1000, .06);
+    const elapsed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(elapsed, .06);
     last = now;
-    renderCallback(dt);
+    renderCallback(dt, elapsed);
     const follow = isReduced.matches ? 1 : 1 - Math.exp(-dt * (state.mode === 'manual' ? 8.5 * (state.speed || 1) : 24));
     for (const entry of entries) {
       const {node, part, pose, rest} = entry;

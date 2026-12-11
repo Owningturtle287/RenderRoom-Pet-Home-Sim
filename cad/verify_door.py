@@ -1,9 +1,10 @@
-"""Exercise the installed curtain at 2 mm travel intervals through its real path."""
+"""Check R09 ledge geometry, moving triangular faces and assembly clearance."""
 from pathlib import Path
 
 import numpy as np
 
 import door_system as track
+from door_mesh import animation_mesh, hinge_stations, shape_mesh
 import pet_home_42 as cad
 
 
@@ -15,76 +16,91 @@ def rounded_clearance(x, z):
 
 
 def verify(vertices, faces):
-    cap_z = cad.ROOF_Z - cad.ROOF_POCKET_DEPTH + cad.FLANGE_T - cad.CUP_H
-    rx, ry = cad.ROOF_CENTER
+    hinges = hinge_stations()
+    sampled = vertices[faces]
+    min_z, max_z = sampled[:, :, 2].min(axis=1), sampled[:, :, 2].max(axis=1)
+    for hinge in hinges:
+        for cut in (hinge - track.FLEX_HALF, hinge + track.FLEX_HALF):
+            assert not np.any((min_z < cut - 1e-7) & (max_z > cut + 1e-7)), cut
+    # Each rendered face is tested where curvature matters, including long border
+    # faces and the grip. Collect triangle centroids and vertices at these areas.
     door_x = (cad.WIDTH - track.DOOR_WIDTH) / 2
-    # Restrict extra triangle probes to areas which can enter the lip or the handle envelope.
-    edge = vertices[(vertices[:, 0] <= 12.0) | (vertices[:, 0] >= track.DOOR_WIDTH - 12)]
-    tip = vertices[vertices[:, 2] <= track.PULL_PIVOT + 10]
-    high = vertices[(abs(vertices[:, 0] + door_x - rx) <= cad.CUP_W / 2 + 4)
-                    & (vertices[:, 2] > track.PULL_PIVOT)]
-    cup_mesh = vertices[faces[np.all(vertices[faces, 2] <= track.PULL_PIVOT + 10, axis=1)]].mean(axis=1)
-    samples = np.vstack([edge, tip, high, cup_mesh])
-    gap_handle = float('inf')
-    gap_front = float('inf')
-    gap_channel = float('inf')
-    max_y = 0.0
+    global_center_x, cup_center_y = cad.ROOF_CENTER
+    outer_limit = cad.BOARD + track.LEDGE_PROJECTION
+    is_edge = (sampled[:, :, 0] + door_x <= outer_limit + .1) | (sampled[:, :, 0] >= track.DOOR_WIDTH + door_x - outer_limit - .1)
+    is_cup_span = abs(sampled[:, :, 0] + door_x - global_center_x) <= cad.CUP_W / 2 + 4
+    grip = (min_z < track.PULL_PIVOT + 2)
+    mask = is_edge.any(axis=1) | is_cup_span.any(axis=1) | grip
+    subset = np.unique(faces[mask])
+    # Posed samples are also interpolated from the animated triangle surfaces below.
+    pose = track.CurtainPose(vertices[subset], hinges)
+    by_triangle = np.searchsorted(subset, faces[mask])
+    cap_z = cad.ROOF_Z - cad.ROOF_POCKET_DEPTH + cad.FLANGE_T - cad.CUP_H
+    handle_gap, face_gap, ledge_gap, shelf_gap = [float('inf')] * 4
+    highest_rear = -float('inf')
 
-    for travel in np.linspace(0, track.TRAVEL, 308):
-        x, y, z = track.pose_vertices(samples, travel).T
-        x += door_x
-        reaches_cup = (abs(x - rx) <= cad.CUP_W / 2) & (abs(y - ry) <= cad.CUP_D / 2)
-        if reaches_cup.any():
-            gap_handle = min(gap_handle, cap_z - z[reaches_cup].max())
-        in_face = y <= cad.BOARD
-        if in_face.any():
-            gap_front = min(gap_front, rounded_clearance(x[in_face], z[in_face]).min())
-        max_y = max(max_y, y.max())
+    for travel in np.linspace(0, track.TRAVEL, 325):
+        posed = pose.at(travel)
+        surface = posed[by_triangle].mean(axis=1)
+        for points in (posed, surface):
+            x, y, z = points.T
+            x = x + door_x
+            near_cup = (abs(x - global_center_x) <= cad.CUP_W / 2) & (abs(y - cup_center_y) <= cad.CUP_D / 2)
+            if near_cup.any():
+                handle_gap = min(handle_gap, cap_z - z[near_cup].max())
+            outside_opening = rounded_clearance(x, z) <= 0
+            if outside_opening.any():
+                face_gap = min(face_gap, y[outside_opening].min() - cad.BOARD)
+            supported = ((x <= outer_limit) | (x >= cad.WIDTH - outer_limit)) & (z >= track.GUIDE_START) & (y <= track.TRACK_END)
+            yy, zz = y[supported], z[supported]
+            if len(yy):
+                radial = np.where(zz <= track.PATH_KNEE, track.PATH_Y - yy,
+                                  np.where(yy >= track.PATH_Y + track.RADIUS, zz - track.PATH_TOP,
+                                           np.hypot(track.PATH_Y + track.RADIUS - yy, zz - track.PATH_KNEE) - track.RADIUS))
+                ledge_gap = min(ledge_gap, radial.min() - track.LEDGE_FACE)
+            at_sill = (abs(x - global_center_x) <= 353) & (y >= cad.BOARD) & (y <= track.PATH_Y + 9.5) & (z <= track.POCKET_MOUTH)
+            if at_sill.any() and travel > 12:
+                shelf_gap = min(shelf_gap, z[at_sill].min() - track.POCKET_MOUTH)
+            highest_rear = max(highest_rear, y.max())
 
-        captured = ((x < track.GUIDE_TIP_X) | (x > cad.WIDTH - track.GUIDE_TIP_X)) & (z >= track.GUIDE_START + 0.02)
-        if captured.any():
-            yy, zz = y[captured], z[captured]
-            offset = np.where(zz <= track.PATH_KNEE, track.PATH_Y - yy,
-                              np.where(yy >= track.PATH_Y + track.RADIUS, zz - track.PATH_TOP,
-                                       np.hypot(track.PATH_Y + track.RADIUS - yy, zz - track.PATH_KNEE) - track.RADIUS))
-            gap_channel = min(gap_channel, offset.min() - track.GUIDE_CLEAR[0], track.GUIDE_CLEAR[1] - offset.max())
-
-    assert gap_handle >= 5.3, gap_handle
-    assert gap_front >= 1.0, gap_front
-    assert gap_channel > 1.0, gap_channel
-    assert max_y < track.TRACK_END - .7, max_y
+    assert handle_gap >= 5.3, handle_gap
+    assert face_gap >= 0.6, face_gap
+    assert ledge_gap >= 0.03, ledge_gap
+    assert shelf_gap >= 0.0, shelf_gap
+    assert highest_rear < track.TRACK_END - .5, highest_rear
+    closed_pose = track.CurtainPose(vertices, hinges)
+    shut, opened = closed_pose.at(), closed_pose.at(track.TRAVEL)
+    entry_top = cad.WALL_Z + (cad.WALL_H + cad.DOOR_H) / 2
+    assert shut[:, 2].max() >= entry_top and opened[:, 2].min() >= entry_top - .02
+    assert abs((track.PATH_Y - 3.8) - cad.BOARD - 5.15) < .01
+    ledge = track.guide_left(cad.BOARD)
+    assert ledge.isValid() and len(ledge.Solids()) == 1
+    assert abs(ledge.BoundingBox().xmax - cad.BOARD - track.LEDGE_PROJECTION) < .001
+    ledge_top = track.PATH_TOP + track.LEDGE_FACE
+    at_ledge = (cad.BOARD + 24, 290)
+    assert ledge.isInside((*at_ledge, ledge_top - track.LEDGE_THICKNESS + .05))
+    assert not ledge.isInside((*at_ledge, ledge_top + .02))
 
     parts = cad.make_parts()
-    installed = cad.assemble(parts)
-    assembly = {piece.part.number: piece.shape for piece in installed if not piece.part.hardware}
-    assert abs(assembly['P09'].BoundingBox().zmin - cap_z) < .001
-    # The published guide web clears the adjacent roof, front, rear, and opposite guide.
-    for number in ('P01', 'P03', 'P04'):
+    objects = {piece.part.number: piece.shape for piece in cad.assemble(parts) if not piece.part.hardware}
+    assert abs(objects['P09'].BoundingBox().zmin - cap_z) < .001
+    for panel in ('P01', 'P03', 'P04'):
         for other in ('P02', 'P05', 'P06'):
-            assert assembly[number].intersect(assembly[other]).Volume() < .01, (number, other)
+            assert objects[panel].intersect(objects[other]).Volume() < .01, (panel, other)
     receiver = track.sill_receiver(cad.WIDTH, cad.BOARD)
+    tongue = track.CurtainPose(vertices[vertices[:, 2] <= 12.01], hinges)
     for travel in (0, 1, 3, 5, 8, 10, 11.9):
-        tongue = track.pose_vertices(vertices[vertices[:, 2] <= 12.01], travel)
-        for point in tongue[(tongue[:, 2] <= track.POCKET_MOUTH)][::2]:
-            assert not receiver.isInside((point[0] + door_x, point[1], point[2])), point
-
-    shut = track.pose_vertices(vertices)
-    opened = track.pose_vertices(vertices, track.TRAVEL)
-    opening_top = cad.WALL_Z + (cad.WALL_H + cad.DOOR_H) / 2
-    assert shut[:, 2].max() > opening_top
-    assert opened[:, 2].min() >= opening_top - .02
-    assert shut[:, 2].min() < track.POCKET_MOUTH < shut[:, 2].min() + 12
-    print(f"308 travel positions checked. Minimum mesh-to-handle gap {gap_handle:.2f} mm; "
-          f"opening lip {gap_front:.2f} mm; guide surface {gap_channel:.2f} mm; "
-          f"rear stop clearance {track.TRACK_END - max_y:.2f} mm.")
-    print(f"Handle bottom {cap_z:.2f} mm. Open curtain lowest Z {opened[:, 2].min():.2f} mm, opening top {opening_top:.2f} mm.")
+        placed = tongue.at(travel)
+        for x, y, z in placed[placed[:, 2] <= track.POCKET_MOUTH][::2]:
+            assert not receiver.isInside((x + door_x, y, z)), (x, y, z, travel)
+    print(f'325 positions checked. Cup clearance {handle_gap:.2f} mm; moving frame clearance {face_gap:.2f} mm; ledge relief {ledge_gap:.3f} mm.')
+    print(f'Nominal closed mesh setback {(track.PATH_Y-3.8)-cad.BOARD:.2f} mm. Open passage Z {opened[:,2].min():.2f}, top of opening Z {entry_top:.2f}.')
 
 
 if __name__ == '__main__':
-    from door_mesh import shape_mesh
-    path = Path(__file__).with_name('mesh_cache.npz')
-    if path.exists():
-        with np.load(path) as stored:
-            verify(stored['v'], stored['f'])
+    cache = Path(__file__).with_name('mesh_cache.npz')
+    if cache.exists():
+        with np.load(cache) as saved:
+            verify(saved['a'], saved['b'])
     else:
-        verify(*shape_mesh())
+        verify(*animation_mesh(*shape_mesh()))

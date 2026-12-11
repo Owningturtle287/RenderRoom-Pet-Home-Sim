@@ -1,4 +1,4 @@
-"""Export the PP42 R08 assembly, curtain, and playback datums."""
+"""Export the PP42 R09 assembly, curtain, and playback datums."""
 import argparse
 import json
 import struct
@@ -11,11 +11,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
-from door_mesh import shape_mesh
+from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R08"
+REVISION = "R09"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -138,13 +138,13 @@ def build(destination):
                         window=[.46, .81], track="wall",
                         spec="Flexible curtain · captured edges · tapered sill tongue"))
     manifest = dict(revision=REVISION, size=[cad.WIDTH, cad.DEPTH, cad.ROOF_Z], parts=records,
-                    door=travel_spec())
+                    door=travel_spec(hinge_stations()))
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"{REVISION}: 16 fabricated components, 122 hardware pieces, {len(parts) + 1} shared meshes")
 
 
 def export_door(path):
-    vertices, faces = shape_mesh()
+    vertices, faces = animation_mesh(*shape_mesh())
     # Export in glTF's Y-up convention. The loader restores CAD coordinates.
     position = (vertices[:, [0, 2, 1]] * (1, 1, -1)).astype('<f4')
     indices = faces.astype('<u4')

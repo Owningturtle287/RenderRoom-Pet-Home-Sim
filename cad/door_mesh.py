@@ -3,9 +3,9 @@ from math import pi
 import cadquery as cq
 import numpy as np
 
-from door_system import DOOR_HEIGHT, DOOR_WIDTH, TONGUE_LENGTH
+from door_system import DOOR_HEIGHT, DOOR_WIDTH, FIRST_HINGE, FLEX_HALF, RAIL_HEIGHT, TONGUE_LENGTH
 from mesh_tools import diamond_outline, manifold, STL_FACET
-from screen_profile import RAIL_HEIGHT, WIDTH, grip_outline, holes, outline as cad_outline
+from screen_profile import WIDTH, grip_outline, holes, outline as cad_outline
 
 
 SLAT_THICKNESS = 3.8
@@ -13,7 +13,7 @@ FLEXURE_THICKNESS = 1.0
 HALF_WEB = 2.0
 HALF_SHOULDER = 4.1
 RAIL_DEPTH = 6.8
-PULL_DEPTH = 27.2
+PULL_DEPTH = 17.8
 TONGUE_PROJECTION = 12.0
 TONGUE_ROOT = 684.0
 TONGUE_TIP = 672.0
@@ -25,7 +25,11 @@ def intersection_rows(centers):
     # Include one flexure in the solid end margin adjacent to each end of the grille.
     rows = sorted({y for _, y in centers})
     pitch = rows[1] - rows[0]
-    return [rows[0] - pitch, *rows, rows[-1] + pitch, rows[-1] + 2 * pitch, rows[-1] + 3 * pitch]
+    return [FIRST_HINGE, 57.4, rows[0] - pitch, *rows, rows[-1] + pitch, rows[-1] + 2 * pitch, rows[-1] + 3 * pitch]
+
+
+def hinge_stations():
+    return [height + TONGUE_LENGTH for height in intersection_rows(holes()[0])]
 
 
 def shoulder_profile():
@@ -39,7 +43,9 @@ def shoulder_profile():
 def lattice_with_flexures(centers, rx, ry, rows):
     wing = (DOOR_WIDTH - WIDTH) / 2
     height = DOOR_HEIGHT - TONGUE_LENGTH
-    carrier = [(wing + 4, 54.8), (DOOR_WIDTH - wing - 4, 54.8),
+    # Overlap the shorter pull rail with a narrow central strip. The bearing
+    # edges flare smoothly out beyond the bottom two hinges.
+    carrier = [(wing + 8, 42.2), (DOOR_WIDTH - wing - 8, 42.2),
                (DOOR_WIDTH - wing - 2, 61), (DOOR_WIDTH, 78), (DOOR_WIDTH, height),
                (0, height), (0, 78), (wing + 2, 61)]
     aperture_loops = [diamond_outline(x + wing, y, rx, ry) for x, y in centers]
@@ -65,26 +71,29 @@ def pull_rail_cad():
     crop = cq.Solid.makeBox(WIDTH + 2, RAIL_HEIGHT + 1, 10, cq.Vector(-1, -1, -1))
     rail = cq.Workplane(obj=blank.intersect(crop)).edges('>Z').fillet(1.3).val()
 
-    # Raise the palm-side cup so the entire rear face can lie directly on the print bed.
+    # The shallower pull stays clear of the jamb through the closer bend.
+    def profile(width, height, radius, center, thickness):
+        return grip_outline(width, height * .77, radius * .77, center * .77, thickness)
+
     housing = cq.Solid.makeLoft([
-        grip_outline(178, 55, 15, 28.0, 5.0),
-        grip_outline(166, 54, 15, 28.0, 8.0),
-        grip_outline(154, 51, 14, 28.0, 19.0),
-        grip_outline(149, 49, 13, 28.0, 25.5),
-        grip_outline(146, 47, 12, 28.0, PULL_DEPTH),
+        profile(178, 55, 15, 28.0, 5.0),
+        profile(166, 54, 15, 28.0, 7.8),
+        profile(154, 51, 14, 28.0, 12.7),
+        profile(149, 49, 13, 28.0, 16.2),
+        profile(146, 47, 12, 28.0, PULL_DEPTH),
     ], ruled=True)
     housing = cq.Workplane(obj=housing).edges('>Z').fillet(0.8).val()
     rail = rail.fuse(housing).clean()
 
-    # The upper wall moves inward by 4.2 mm over 10.2 mm of build height.
+    # Keep the undercut shallow enough for the print-bed orientation.
     pocket = cq.Solid.makeLoft([
-        grip_outline(100, 17, 7, 29.5, 6.4),
-        grip_outline(109, 23, 8, 29.5, 8.0),
-        grip_outline(119, 34, 10, 30.8, 12.0),
-        grip_outline(123, 38, 11, 30.6, 17.0),
-        grip_outline(124, 37, 11, 29.6, 21.0),
-        grip_outline(124, 36, 11, 27.4, PULL_DEPTH),
-        grip_outline(124, 36, 11, 27.4, PULL_DEPTH + 2.0),
+        profile(100, 17, 7, 29.5, 3.8),
+        profile(109, 23, 8, 29.5, 5.0),
+        profile(119, 34, 10, 30.8, 7.6),
+        profile(123, 38, 11, 30.6, 10.6),
+        profile(124, 37, 11, 29.6, 13.6),
+        profile(124, 36, 11, 27.4, PULL_DEPTH),
+        profile(124, 36, 11, 27.4, PULL_DEPTH + 2.0),
     ], ruled=True)
     rail = rail.cut(pocket).clean()
     middle = WIDTH / 2
@@ -93,15 +102,15 @@ def pull_rail_cad():
         box = edge.BoundingBox()
         return (abs(box.zmin - PULL_DEPTH) < 1e-5 and abs(box.zmax - PULL_DEPTH) < 1e-5
                 and middle - 63 <= box.xmin <= box.xmax <= middle + 63
-                and 8 <= box.ymin <= box.ymax <= 47)
+                and 6 <= box.ymin <= box.ymax <= 36)
 
     mouth = [edge for edge in rail.Edges() if is_mouth(edge)]
     assert len(mouth) == 8, len(mouth)
     rail = rail.fillet(0.85, mouth).clean()
     assert rail.isValid() and len(rail.Solids()) == 1
-    assert rail.isInside((middle, 46.8, 26))
-    assert not rail.isInside((middle, 46.8, 17.5))
-    assert rail.isInside((middle, 27.4, 6.2)) and not rail.isInside((middle, 27.4, 6.6))
+    assert rail.isInside((middle, 46.8 * .77, 17.3))
+    assert not rail.isInside((middle, 46.8 * .77, 11))
+    assert rail.isInside((middle, 27.4 * .77, 3.6)) and not rail.isInside((middle, 27.4 * .77, 4.0))
     return rail
 
 
@@ -149,3 +158,48 @@ def shape_mesh():
     flat = door.rotate((90, 0, 0)).translate((0, 0, TONGUE_LENGTH))
     mesh = flat.to_mesh64()
     return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)
+
+
+def animation_mesh(vertices, faces):
+    """Split triangles at the flex boundaries before applying section motion."""
+    display = manifold.Manifold(manifold.Mesh64(vertices, faces.astype(np.uint64)))
+    mesh = display.as_original().simplify(0.065).to_mesh64()
+    vertices = mesh.vert_properties[:, :3].copy()
+    faces = mesh.tri_verts.astype(np.int32)
+    planes = np.array([station + delta for station in hinge_stations() for delta in (-FLEX_HALF, FLEX_HALF)])
+    heights = vertices[:, 2].copy()
+    # Snap roundoff near slice planes to avoid creating paper-thin triangles.
+    for plane in planes:
+        heights[abs(heights - plane) < 0.000075] = plane
+    vertices[:, 2] = heights
+    points = [tuple(vertex) for vertex in vertices]
+    for plane in planes:
+        corner_heights = heights[faces]
+        crossing = (corner_heights.min(axis=1) < plane) & (corner_heights.max(axis=1) > plane)
+        if not crossing.any():
+            continue
+        intersections = {}
+        pieces = []
+        for triangle in faces[crossing].tolist():
+            below, above = [], []
+            for a, b in zip(triangle, triangle[1:] + triangle[:1]):
+                za, zb = heights[a], heights[b]
+                if za <= plane:
+                    below.append(a)
+                if za >= plane:
+                    above.append(a)
+                if min(za, zb) < plane < max(za, zb):
+                    edge = (min(a, b), max(a, b))
+                    point = intersections.get(edge)
+                    if point is None:
+                        weight = (plane - za) / (zb - za)
+                        point = intersections[edge] = len(points)
+                        pa, pb = points[a], points[b]
+                        points.append((pa[0] + (pb[0] - pa[0]) * weight, pa[1] + (pb[1] - pa[1]) * weight, plane))
+                    below.append(point)
+                    above.append(point)
+            for polygon in (below, above):
+                pieces.extend((polygon[0], polygon[index], polygon[index + 1]) for index in range(1, len(polygon) - 1))
+        heights = np.r_[heights, np.full(len(intersections), plane)]
+        faces = np.concatenate((faces[~crossing], np.array(pieces, dtype=np.int32)))
+    return np.asarray(points), faces
