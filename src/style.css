@@ -181,7 +181,7 @@ body.immersive-open { overflow: hidden; }
 }
 @media (max-width: 420px) {
   .quick-actions {
-    top: calc(max(13px, env(safe-area-inset-top)) + 43px);
+    top: calc(max(13px, env(safe-area-inset-top)) + 51px);
     right: max(13px, env(safe-area-inset-right));
   }
   .quick-actions summary { min-height: 44px; }
