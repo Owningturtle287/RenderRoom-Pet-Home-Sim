@@ -19,9 +19,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r17/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r18/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R17 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R18 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -79,7 +79,7 @@ function makeFloor() {
   return plane;
 }
 
-export function createScene(host, onPick) {
+export function createScene(host, labels, onPick) {
   const scene = new T.Scene();
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.localClippingEnabled = true;
@@ -150,6 +150,8 @@ export function createScene(host, onPick) {
   let renderCallback = () => {};
   const isReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const poseTarget = new T.Vector3();
+  const previousPosition = new T.Vector3();
+  const projected = new T.Vector3();
   const turn = new T.Quaternion();
   const restingBounds = new T.Box3();
   const parkedBounds = new T.Box3();
@@ -159,6 +161,8 @@ export function createScene(host, onPick) {
   let doorPath;
   let doorPart;
   let doorDistance = 0;
+  let previousDoorDistance = 0;
+  let viewportWidth = 1, viewportHeight = 1;
   const pullFrame = {};
   const outlineMaterial = new T.LineBasicMaterial({color: 0x253830, transparent: true, opacity: .55});
   const outlineGeometries = new Map();
@@ -166,6 +170,8 @@ export function createScene(host, onPick) {
 
   new ResizeObserver(() => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
+    viewportWidth = w;
+    viewportHeight = h;
     renderer.setPixelRatio(Math.min(devicePixelRatio, w < 620 ? 1.4 : 1.8));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -251,7 +257,8 @@ export function createScene(host, onPick) {
       if (curtainRest) visual.geometry.dispose();
     }
     root.clear();
-    doorDistance = 0;
+    labels.replaceChildren();
+    previousDoorDistance = doorDistance = 0;
     doorPath = model.door && doorMetres(model.door);
     doorPart = model.parts.find(part => part.door);
     entries = model.parts.map((part) => {
@@ -274,14 +281,27 @@ export function createScene(host, onPick) {
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         const custom = materials.map((m) => m.clone());
         child.material = Array.isArray(child.material) ? custom : custom[0];
-        highlight.push(...custom.filter((m) => m.emissive).map((m) => [m, m.emissive.clone()]));
+        for (const material of custom) highlight.push({
+          material, color: material.color?.clone(), emissive: material.emissive?.clone(),
+          intensity: material.emissiveIntensity, metalness: material.metalness,
+        });
         surfaceMaterials.push(...custom.map(material => [material, material.side]));
       });
       root.add(node);
       const moveDoor = curtainRest ? mountCurtain(visual, model.door) : null;
       moveDoor?.(0);
       const latchPose = part.latch && {offset: new T.Vector3(), applied: new T.Vector3(), angle: 0};
+      const marker = model.builtIn && part.key ? document.createElement('span') : null;
+      const anchor = new T.Vector3();
+      if (marker) {
+        marker.className = 'part-marker';
+        marker.textContent = marker.dataset.partNumber = part.key;
+        marker.hidden = true;
+        labels.append(marker);
+        node.worldToLocal(new T.Box3().setFromObject(node).getCenter(anchor));
+      }
       return { part, node, visual, moveDoor, curtainRest, doorDimensions: model.door, latchPose,
+        marker, anchor, moving: false, lastAmount: 0,
         guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
         rest: node.quaternion.clone(), parked: parkPosition(part, axis), highlight, surfaceMaterials, selected: false };
     });
@@ -362,14 +382,67 @@ export function createScene(host, onPick) {
       const show = (!state.isolated || state.isolated === part.id) &&
         (state.hardware || !part.hardware || state.isolated === part.id || state.selected === part.id);
       entry.node.visible = show;
-      const selected = state.selected === part.id && !state.isolated;
+      const selected = state.selected === part.id;
       if (selected !== entry.selected) {
         entry.selected = selected;
-        for (const [material, base] of entry.highlight) {
-          if (selected) material.emissive.set(part.route ? 0x995020 : 0x446b53).multiplyScalar(.48);
-          else material.emissive.copy(base);
+        entry.marker?.classList.toggle('selected', selected);
+        for (const {material, color, emissive, intensity, metalness} of entry.highlight) {
+          if (color) material.color.copy(color);
+          if (emissive) material.emissive.copy(emissive);
+          if (selected) {
+            material.color?.setHex(0xff610e);
+            material.emissive?.setHex(0xbf3508);
+          }
+          if (intensity !== undefined) material.emissiveIntensity = selected ? .25 : intensity;
+          if (metalness !== undefined) material.metalness = selected ? 0 : metalness;
         }
       }
+    }
+  }
+
+  const labelOffsets = [[0, 0], [0, -20], [38, 0], [-38, 0], [0, 20], [38, -20], [-38, -20], [38, 20], [-38, 20]];
+  function updateMarkers() {
+    const positioned = [];
+    for (const entry of entries) {
+      if (!entry.marker) continue;
+      if (!entry.node.visible || (!entry.moving && !entry.selected)) {
+        entry.marker.hidden = true;
+        continue;
+      }
+      const {anchor, node, visual, moveDoor} = entry;
+      if (moveDoor) visual.geometry.boundingBox.getCenter(projected).applyMatrix4(visual.matrixWorld);
+      else projected.copy(anchor).applyMatrix4(node.matrixWorld);
+      if (sectionActive && cutPlane.distanceToPoint(projected) < 0) {
+        entry.marker.hidden = true;
+        continue;
+      }
+      projected.project(camera);
+      if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) {
+        entry.marker.hidden = true;
+        continue;
+      }
+      const point = {
+        marker: entry.marker,
+        x: Math.round((projected.x + 1) * viewportWidth / 2) + 10,
+        y: Math.round((1 - projected.y) * viewportHeight / 2) - 12,
+      };
+      if (entry.selected) positioned.unshift(point);
+      else positioned.push(point);
+    }
+    const occupied = [];
+    for (const {marker, x, y} of positioned) {
+      let position;
+      for (const [dx, dy] of labelOffsets) {
+        const left = T.MathUtils.clamp(x + dx, 18, viewportWidth - 18);
+        const top = T.MathUtils.clamp(y + dy, 12, viewportHeight - 12);
+        position ??= [left, top];
+        if (occupied.some(([ox, oy]) => Math.abs(left - ox) < 36 && Math.abs(top - oy) < 19)) continue;
+        position = [left, top];
+        break;
+      }
+      occupied.push(position);
+      marker.style.transform = `translate(${position[0]}px, ${position[1]}px) translate(-50%, -50%)`;
+      marker.hidden = false;
     }
   }
 
@@ -424,6 +497,7 @@ export function createScene(host, onPick) {
     for (const entry of entries) {
       const {node, part, pose, rest, latchPose} = entry;
       if (!pose) continue;
+      previousPosition.copy(node.position);
       targetPosition(entry, pose, state.mode === 'sequence', poseTarget);
       if (latchPose) node.position.sub(latchPose.applied);
       if (node.visible) node.position.lerp(poseTarget, follow);
@@ -437,7 +511,14 @@ export function createScene(host, onPick) {
         turn.setFromAxisAngle(xAxis, latchPose.angle);
         node.quaternion.copy(turn).multiply(rest);
       }
+      entry.moving = state.playback && (
+        previousPosition.distanceToSquared(node.position) > 1e-10 ||
+        (part.route === 'screw' && Math.abs(pose.amount - entry.lastAmount) > 1e-6) ||
+        (entry.moveDoor && Math.abs(doorDistance - previousDoorDistance) > 1e-6)
+      );
+      entry.lastAmount = pose.amount;
     }
+    previousDoorDistance = doorDistance;
     aimGuides();
     if (move) {
       move.elapsed += dt;
@@ -447,6 +528,7 @@ export function createScene(host, onPick) {
     }
     controls.update();
     renderer.render(scene, camera);
+    updateMarkers();
   });
   return { setModel, setSection, setEdges, modelBounds: () => restingBounds.clone(), apply, frame,
     tick: (callback) => { renderCallback = callback; } };

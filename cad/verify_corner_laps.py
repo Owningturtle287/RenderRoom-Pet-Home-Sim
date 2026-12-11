@@ -21,6 +21,24 @@ def verify():
     top = solid_parts['P05']
     crown = cad.SHELL_R
 
+    stations = cad.WIDE_TENON_STATIONS
+    assert len(stations) == 4 and len(cad.roof_mortise_frames()) == 16
+    interval = (stations[-1] - stations[0]) / 3
+    assert abs(stations[0] + stations[-1] - width) < .001
+    assert all(abs(right - left - interval) < .001 for left, right in zip(stations, stations[1:]))
+    for name, y in [('P01', cad.BOARD / 2), ('P02', depth - cad.BOARD / 2)]:
+        wall = solid_parts[name]
+        tab_section = cad.cq.Solid.makeBox(width, cad.BOARD, .2, (0, y - cad.BOARD / 2, seat + 1))
+        assert len(wall.intersect(tab_section).Solids()) == 4
+        for x in stations:
+            assert wall.isInside((x, y, seat + cad.TENON_PROJECTION - .05))
+            assert not top.isInside((x, y, seat + cad.TENON_PROJECTION + .05))
+            assert top.isInside((x + cad.MORTISE_LENGTH / 2 + .05, y, seat + 1))
+        assert all(abs(x - screw) > (cad.MORTISE_LENGTH + cad.ROOF_CB_D) / 2
+                   for x in stations for screw in cad.ROOF_WIDE_SCREWS)
+    for x, y in cad.roof_screw_centers():
+        assert not top.isInside((x, y, seat + cad.BOARD / 2))
+
     def profile(y, inset):
         return crown - sqrt((crown - inset)**2 - max(crown - y, 0)**2)
 
@@ -78,6 +96,7 @@ def verify():
                 assert not top.isInside((x - .045, reflected_y, z))
                 assert not top.isInside((width - x + .045, reflected_y, z))
     print('Continuous roof skirt and matched upper rebates verified at four corners. Upright laps, front and rear withdrawal, and roof lift pass.')
+    print('Four equally spaced front and back roof locators and their mating pockets verified. All ten roof screw bores clear.')
 
 
 if __name__ == '__main__':

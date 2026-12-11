@@ -30,7 +30,7 @@ let changeId = 0;
 let fitKey = 0;
 
 try {
-  runtime = createScene(ui.viewport, selectPart);
+  runtime = createScene(ui.viewport, ui['part-markers'], selectPart);
 } catch {
   ui['load-state'].textContent = 'WebGL is unavailable. Open RenderRoom in a browser with hardware acceleration.';
   controls.inert = true;
@@ -91,6 +91,7 @@ function updateUI() {
   const manual = state.mode === 'manual';
   const name = state.selected;
   const part = current.parts.find((item) => item.id === name);
+  const partNumber = current.builtIn ? part?.key : '';
   ui.mode.value = state.mode;
   ui['timeline-section'].hidden = manual;
   ui['manual-section'].hidden = !manual;
@@ -106,9 +107,22 @@ function updateUI() {
     ui['step-name'].textContent = steps[stepIndex][0];
     ui['step-description'].textContent = steps[stepIndex][1];
   }
-  const status = state.isolated ? part.label : sequence ? steps[stepIndex][0] :
+  const status = part ? [partNumber, part.label].filter(Boolean).join(' · ') : sequence ? steps[stepIndex][0] :
     manual ? `${state.manual.size} moved` : state.amount < .005 ? 'Assembled' : 'Exploded view';
-  ui['viewport-note'].lastElementChild.textContent = status;
+  const note = ui['viewport-note'];
+  if (note.lastElementChild.textContent !== status) note.lastElementChild.textContent = status;
+  state.playback = Boolean(animation);
+  note.hidden = state.playback;
+  const playback = ui['playback-status'];
+  playback.hidden = !state.playback;
+  if (animation) {
+    const removing = sequence ? animation.to < animation.from : animation.to > animation.from;
+    const activeStep = clamp(removing ? Math.ceil(state.timeline) : Math.floor(state.timeline) + 1, 1, finalStep);
+    const activity = sequence
+      ? (removing ? steps[activeStep][2] : steps[activeStep][0])
+      : (removing ? 'Separating the assembly' : 'Assembling the parts');
+    if (playback.textContent !== activity) playback.textContent = activity;
+  }
   setPlayback(ui.assemble, 'Assemble', animation?.button === 'assemble');
   setPlayback(ui.disassemble, 'Disassemble', animation?.button === 'disassemble');
   ui.back.disabled = state.timeline <= 0;
@@ -120,7 +134,9 @@ function updateUI() {
   ui['manual-toggle'].textContent = !part ? 'Move selected part' : state.manual.has(part.id) ? 'Install selected part' : 'Move selected part out';
   ui['part-info'].hidden = !part;
   if (part) {
-    ui['part-spec'].textContent = part.spec || (current.builtIn ? `${part.label} · ${part.key}` : part.label);
+    ui['part-number'].hidden = !partNumber;
+    ui['part-number'].textContent = partNumber ?? '';
+    ui['part-spec'].textContent = part.spec || part.label;
     ui['part-source'].hidden = !part.source;
     if (part.source) ui['part-source'].href = part.source;
   }
@@ -318,7 +334,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R17 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R18 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
@@ -367,6 +383,7 @@ ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequenc
 ui.disassemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 0 : 1, 'disassemble'));
 ui['quick-sequence'].addEventListener('click', () => {
   if (!current?.builtIn) return;
+  ui['quick-actions'].open = false;
   const target = quickSequenceTarget();
   if (state.mode !== 'sequence') {
     state.timeline = sequencePosition();

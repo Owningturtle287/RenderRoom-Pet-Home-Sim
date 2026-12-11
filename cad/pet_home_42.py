@@ -1,4 +1,4 @@
-"""PP-42 R17. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R18. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -55,7 +55,9 @@ ROOF_CENTER = (WIDTH / 2, DEPTH / 2)
 
 # Station values refer to the assembled exterior, measured from left/front/bottom.
 CORNER_TENON_STATIONS = (120.0, 290.0, 460.0, 630.0)
-WIDE_TENON_STATIONS = (105.0, 326.0, WIDTH / 2 - 65.0, WIDTH - 326.0, WIDTH - 105.0)
+WIDE_TENON_END_INSET = 105.0
+WIDE_TENON_PITCH = (WIDTH - 2 * WIDE_TENON_END_INSET) / 3
+WIDE_TENON_STATIONS = tuple(WIDE_TENON_END_INSET + i * WIDE_TENON_PITCH for i in range(4))
 DEPTH_TENON_STATIONS = (78.0, 280.0, DEPTH - 280.0, DEPTH - 78.0)
 SIDE_TENON_STATIONS = tuple(y - BOARD - SEAM for y in DEPTH_TENON_STATIONS)
 TENON_LENGTH, TENON_WIDTH, TENON_PROJECTION = 60.0, 6.0, 5.5
@@ -727,7 +729,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=PRINT_CHORD
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R17 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R18 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -980,7 +982,7 @@ def build(directory):
     compact_layout = [(name, *plate_meshes[name[:3]], offset) for name, _, _, offset in layout]
     write_stl(stl_dir / "All_Components_Flat.stl", compact_layout, f" | {len(layout)} PRINTED PARTS - FLAT")
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R17_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R18_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -1000,7 +1002,7 @@ def build(directory):
                                                tolerance=.020)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R17.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R18.stl", installed_meshes, " | CLOSED AND LATCHED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

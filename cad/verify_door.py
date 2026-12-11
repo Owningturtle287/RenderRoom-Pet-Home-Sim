@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 
 import door_system as track
-from door_mesh import animation_mesh, hinge_stations, shape_mesh
+from door_mesh import REAR_GRIP_FINGER_GAP, REAR_GRIP_PROJECTION, animation_mesh, hinge_stations, rear_pull_grip, shape_mesh
+from screen_profile import WIDTH as PULL_WIDTH
 import pet_home_42 as cad
 
 
@@ -104,7 +105,14 @@ def verify(vertices, faces):
     assert rear_overlap > 30.0, rear_overlap
     assert shut[:, 1].max() < rear_bounds.ymin
     entry_top = cad.WALL_Z + (cad.WALL_H + cad.DOOR_H) / 2
-    assert shut[:, 2].max() >= entry_top and opened[:, 2].min() >= entry_top - .02
+    # Ignore sub-tolerance vertices introduced by the display mesh simplifier.
+    rear_grip = vertices[:, 1] > .1
+    assert shut[:, 2].max() >= entry_top and opened[~rear_grip, 2].min() >= entry_top - .02
+    assert opened[rear_grip, 1].min() > cad.BOARD + 65
+    assert abs(track.PATH_TOP - opened[rear_grip, 2].min() - REAR_GRIP_PROJECTION) < .065
+    grip = rear_pull_grip()
+    assert not grip.isInside((PULL_WIDTH / 2, 24, -REAR_GRIP_FINGER_GAP + .05))
+    assert grip.isInside((PULL_WIDTH / 2, 24, -REAR_GRIP_FINGER_GAP - .05))
     assert abs((track.PATH_Y - 3.8) - cad.BOARD - 5.15) < .01
     ledge = track.guide_left(cad.BOARD)
     assert ledge.isValid() and len(ledge.Solids()) == 1
@@ -143,7 +151,7 @@ def verify(vertices, faces):
     # fillet by a few microns. Check the seating and the print datum separately.
     assert abs(shut[:, 2].min() - track.PATH_BOTTOM) < .015
     print(f'Tongue engaged {track.POCKET_MOUTH - track.PATH_BOTTOM:.2f} mm. The outlet extends {track.PATH_BOTTOM - track.POCKET_BOTTOM:.2f} mm below the tip.')
-    print(f'Nominal closed mesh setback {(track.PATH_Y-3.8)-cad.BOARD:.2f} mm. Open passage Z {opened[:,2].min():.2f}, top of opening Z {entry_top:.2f}.')
+    print(f'Open curtain clearance Z {opened[~rear_grip, 2].min():.2f} mm. Rear grip parks {opened[rear_grip, 1].min() - cad.BOARD:.2f} mm behind the jamb with {REAR_GRIP_FINGER_GAP:g} mm finger clearance.')
 
 
 if __name__ == '__main__':

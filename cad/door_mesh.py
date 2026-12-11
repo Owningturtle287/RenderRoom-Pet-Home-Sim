@@ -15,6 +15,8 @@ HALF_WEB = 2.0
 HALF_SHOULDER = 4.1
 RAIL_DEPTH = 6.8
 PULL_DEPTH = 17.8
+REAR_GRIP_LENGTH, REAR_GRIP_PROJECTION = 154.0, 40.0
+REAR_GRIP_FINGER_GAP, REAR_GRIP_CLEAR_SPAN = 28.0, 118.0
 TONGUE_ROOT = 684.0
 TONGUE_TIP = 672.0
 TONGUE_ROOT_THICKNESS = 6.8
@@ -66,6 +68,26 @@ def lattice_with_flexures(centers, rx, ry, rows):
     return lattice
 
 
+def rear_pull_grip():
+    """Rounded bridge and tapered roots on the inside of the bottom rail."""
+    middle, center_y = WIDTH / 2, 24.0
+    half_depth = (REAR_GRIP_PROJECTION - REAR_GRIP_FINGER_GAP) / 2
+    center_z = -(REAR_GRIP_FINGER_GAP + half_depth)
+    bar = (cq.Workplane("YZ", origin=(middle - REAR_GRIP_LENGTH / 2, center_y, center_z))
+           .ellipse(8.5, half_depth).extrude(REAR_GRIP_LENGTH)
+           .edges("<X or >X").fillet(2.25).val())
+    post_width = 18.0
+    post_offset = (REAR_GRIP_CLEAR_SPAN + post_width) / 2
+    posts = []
+    for offset in (-post_offset, post_offset):
+        posts.append(cq.Solid.makeLoft([
+            grip_outline(post_width, 16, 3, center_y, center_z - 1.25),
+            grip_outline(post_width, 16, 3, center_y, -8),
+            grip_outline(post_width + 4, 21, 4, center_y, 1.0),
+        ], ruled=True).translate((offset, 0, 0)))
+    return bar.fuse(*posts).clean()
+
+
 def pull_rail_cad():
     blank = cq.Solid.extrudeLinear(cad_outline(0), [], (0, 0, RAIL_DEPTH))
     crop = cq.Solid.makeBox(WIDTH + 2, RAIL_HEIGHT + 1, 10, cq.Vector(-1, -1, -1))
@@ -107,7 +129,7 @@ def pull_rail_cad():
     mouth = [edge for edge in rail.Edges() if is_mouth(edge)]
     assert len(mouth) == 8, len(mouth)
     rail = rail.fillet(0.85, mouth).clean()
-    rail = rail.fuse(*guide_pair()).clean()
+    rail = rail.fuse(rear_pull_grip(), *guide_pair()).clean()
     assert rail.isValid() and len(rail.Solids()) == 1
     assert rail.isInside((middle, 46.8 * .77, 17.3))
     assert not rail.isInside((middle, 46.8 * .77, 11))
@@ -155,7 +177,7 @@ def shape_mesh():
     rail = (rail_as_mesh() + tapered_tongue()).translate((wing, 0, 0))
     door = (rail + lattice).as_original().simplify(0.002).remove_degenerates()
     assert door.status() == manifold.Error.NoError
-    assert len(door.decompose()) == 1 and door.genus() == len(centers) + 4, door.genus() - len(centers)
+    assert len(door.decompose()) == 1 and door.genus() == len(centers) + 5, door.genus() - len(centers)
     flat = door.rotate((90, 0, 0)).translate((0, 0, TONGUE_LENGTH))
     mesh = flat.to_mesh64()
     return mesh.vert_properties[:, :3].copy(), mesh.tri_verts.astype(np.int32)

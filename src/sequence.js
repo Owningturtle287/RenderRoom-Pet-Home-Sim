@@ -1,16 +1,16 @@
 export const steps = [
   ['Dry-fit before bonding', 'Check the wall diagonals, 14 base locators, and ten L-tab hole pairs. The animation shows the assembly order.'],
-  ['Fit the latches and load the door', 'Seat the front on the side panels. Fit the latches, retract both bolts and feed the door along the side guides into the sill. Fit the back panel last and check that the open door travels over its support ledge.'],
-  ['Attach the six feet', 'Fit the feet from below. Install the M6 screws and wide washers from above, then the plain washers and locknuts underneath.'],
-  ['Seat the shell on the base', 'Apply the specified adhesive to the 14 bottom locators and their concealed shoulders. Lower the cured wall assembly vertically into the base sockets.'],
-  ['Fasten the ten L-tabs', 'Seat the M5 countersunk screws from inside. Fit the wide washers and locknuts underneath, snug evenly, and let the bonded floor joint cure.'],
-  ['Assemble the handle grip', 'Lower the oval grip into the cup onto its two posts. Drive both M5 screws from below through the cup access bores.'],
-  ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.'],
-  ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.'],
-  ['Fit the two side grilles', 'Seat each rigid grille in its outside rebate. Insert four plastic bolts from outside and finger-tighten the four nuts from inside.'],
-  ['Lower the roof onto its locators', 'Lower the roof straight down onto the 18 locating tabs. Guide the continuous skirt into the matching upper wall rebates. Keep the joint dry.'],
-  ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.'],
-  ['Press in the screw covers', 'Face each sloped roof cover toward the nearest edge and press it into the recess. Press the four small plugs into the carrying-handle screw drives.'],
+  ['Fit the latches and load the door', 'Seat the front on the side panels. Fit the latches, retract both bolts and feed the door along the side guides into the sill. Fit the back panel last and check that the open door travels over its support ledge.', 'Remove the back, door and wall panels'],
+  ['Attach the six feet', 'Fit the feet from below. Install the M6 screws and wide washers from above, then the plain washers and locknuts underneath.', 'Remove the six feet'],
+  ['Seat the shell on the base', 'Apply the specified adhesive to the 14 bottom locators and their concealed shoulders. Lower the cured wall assembly vertically into the base sockets.', 'Lift the shell off the base'],
+  ['Fasten the ten L-tabs', 'Seat the M5 countersunk screws from inside. Fit the wide washers and locknuts underneath, snug evenly, and let the bonded floor joint cure.', 'Remove the ten L-tab fasteners'],
+  ['Assemble the handle grip', 'Lower the oval grip into the cup onto its two posts. Drive both M5 screws from below through the cup access bores.', 'Remove the carrying grip from the cup'],
+  ['Mount the handle in the roof', 'Lower the cup into the recessed opening. Hold the backing ring underneath and fasten the four aligned corner holes.', 'Remove the handle cup and backing ring'],
+  ['Fit the ten roof inserts', 'Slide each cross dowel in from the interior. Align its centered thread with the vertical screw bore and verify it stays captive.', 'Remove the ten roof inserts'],
+  ['Fit the two side grilles', 'Seat each rigid grille in its outside rebate. Insert four plastic bolts from outside and finger-tighten the four nuts from inside.', 'Remove the side grilles'],
+  ['Lower the roof onto its locators', 'Lower the roof straight down onto the 16 locating tabs. Guide the continuous skirt into the matching upper wall rebates. Keep the joint dry.', 'Lift the roof off its locators'],
+  ['Fasten the roof', 'Seat the washers and ten M5 screws at the lower L-tab stations. Tighten evenly until the washers seat.', 'Remove the roof screws and washers'],
+  ['Press in the screw covers', 'Face each sloped roof cover toward the nearest edge and press it into the recess. Press the four small plugs into the carrying-handle screw drives.', 'Remove the screw covers'],
 ];
 export const finalStep = steps.length - 1;
 export const mix = (a, b, t) => a + (b - a) * t;
