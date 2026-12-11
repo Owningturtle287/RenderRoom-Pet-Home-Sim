@@ -1,4 +1,4 @@
-"""Check R09 ledge geometry, moving triangular faces and assembly clearance."""
+"""Check guide clearance and the deeper tongue throughout R11 travel."""
 from pathlib import Path
 
 import numpy as np
@@ -59,7 +59,7 @@ def verify(vertices, faces):
                                            np.hypot(track.PATH_Y + track.RADIUS - yy, zz - track.PATH_KNEE) - track.RADIUS))
                 ledge_gap = min(ledge_gap, radial.min() - track.LEDGE_FACE)
             at_sill = (abs(x - global_center_x) <= 353) & (y >= cad.BOARD) & (y <= track.PATH_Y + 9.5) & (z <= track.POCKET_MOUTH)
-            if at_sill.any() and travel > 12:
+            if at_sill.any() and travel > track.TONGUE_LENGTH:
                 shelf_gap = min(shelf_gap, z[at_sill].min() - track.POCKET_MOUTH)
             highest_rear = max(highest_rear, y.max())
 
@@ -89,12 +89,14 @@ def verify(vertices, faces):
         for other in ('P02', 'P05', 'P06'):
             assert objects[panel].intersect(objects[other]).Volume() < .01, (panel, other)
     receiver = track.sill_receiver(cad.WIDTH, cad.BOARD)
-    tongue = track.CurtainPose(vertices[vertices[:, 2] <= 12.01], hinges)
-    for travel in (0, 1, 3, 5, 8, 10, 11.9):
+    tongue = track.CurtainPose(vertices[vertices[:, 2] <= track.TONGUE_LENGTH + .01], hinges)
+    for travel in np.arange(0, track.TONGUE_LENGTH, .75):
         placed = tongue.at(travel)
         for x, y, z in placed[placed[:, 2] <= track.POCKET_MOUTH][::2]:
             assert not receiver.isInside((x + door_x, y, z)), (x, y, z, travel)
     print(f'325 positions checked. Cup clearance {handle_gap:.2f} mm; moving frame clearance {face_gap:.2f} mm; ledge relief {ledge_gap:.3f} mm.')
+    assert abs(shut[:, 2].min() - track.PATH_BOTTOM) < .001
+    print(f'Tongue engaged {track.POCKET_MOUTH - track.PATH_BOTTOM:.2f} mm. The outlet extends {track.PATH_BOTTOM - track.POCKET_BOTTOM:.2f} mm below the tip.')
     print(f'Nominal closed mesh setback {(track.PATH_Y-3.8)-cad.BOARD:.2f} mm. Open passage Z {opened[:,2].min():.2f}, top of opening Z {entry_top:.2f}.')
 
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7f1">
-  <meta name="description" content="An interactive assembly workbench for the PP42 R10 pet home.">
+  <meta name="description" content="An interactive assembly workbench for the PP42 R11 pet home.">
   <title>RenderRoom · Assembly workbench</title>
 </head>
 <body>
@@ -17,28 +17,30 @@
   </header>
   <main>
     <div class="heading">
-      <div><div id="model-meta" class="eyebrow">PP42 / REVISION 10</div><h1 id="model-title">Pet home</h1></div>
+      <div><div id="model-meta" class="eyebrow">PP42 / REVISION 11</div><h1 id="model-title">Pet home</h1></div>
       <div class="heading-tools">
         <button id="manage-model" hidden>Manage model</button>
         <button id="help" class="icon-button" title="Controls and formats" aria-label="Controls and formats" data-icon="help"></button>
       </div>
     </div>
-    <div class="workspace">
+    <div class="workspace" id="workspace">
       <section class="stage" aria-label="Interactive 3D viewport">
         <div id="viewport"></div>
         <div class="view-tools">
           <label class="view-select"><span class="sr-only">Camera view</span><select id="camera"><option value="orbit">Perspective</option><option value="front">Front</option><option value="rear">Rear</option><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
           <button id="fit" class="icon-button" aria-label="Frame view" title="Frame view" data-icon="fit"></button>
         </div>
-        <p class="stage-status" id="load-state" role="status">Loading R10 geometry…</p>
+        <p class="stage-status" id="load-state" role="status">Loading R11 geometry…</p>
         <div class="stage-footer">
           <div id="viewport-note"><span class="status-dot"></span><span>Assembled</span></div>
           <span class="orbit-hint">Drag to orbit <b>·</b> Scroll or pinch to zoom</span>
-          <button id="full" class="icon-button" aria-label="Toggle fullscreen" title="Toggle fullscreen" data-icon="expand"></button>
         </div>
+        <button id="full" class="icon-button fullscreen-toggle" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen" data-icon="expand"></button>
         <div id="drag-target" hidden>Drop a model and its companion files</div>
       </section>
-      <aside class="controls" aria-label="Assembly controls">
+      <div class="control-dock">
+        <button id="controls-tab" aria-expanded="false" aria-controls="controls" hidden><i data-icon="chevron"></i><span>Controls</span></button>
+      <aside class="controls" id="controls" aria-label="Model controls">
         <section>
           <div class="section-title"><i data-icon="layers"></i><h2>Assembly</h2></div>
           <label class="stack">Mode<select id="mode"><option value="exploded">Exploded view</option><option value="sequence">Assembly order</option><option value="manual">Manual</option></select></label>
@@ -86,7 +88,27 @@
             </div>
           </details>
         </section>
+        <section class="section-controls">
+          <details id="section-view">
+            <summary><span>Section view</span><i data-icon="chevron"></i></summary>
+            <div class="section-fields">
+              <label class="check-row"><input id="section-enabled" type="checkbox">Enable section cut</label>
+              <label class="stack">Cut plane<select id="section-plane"><option value="x">X · Left / right</option><option value="y">Y · Front / back</option><option value="z">Z · Bottom / top</option><option value="custom">Custom angle</option></select></label>
+              <div class="angle-fields" id="section-angles" hidden>
+                <label class="stack">Azimuth (°)<input id="section-azimuth" type="number" min="-180" max="180" step="1" value="0"></label>
+                <label class="stack">Tilt (°)<input id="section-tilt" type="number" min="-90" max="90" step="1" value="0"></label>
+              </div>
+              <div class="range-caption"><label for="section-slide">Offset from center</label><label class="section-offset"><span class="sr-only">Exact section offset</span><input id="section-offset" type="number" value="0" step="0.5"><span id="section-unit">mm</span></label></div>
+              <input id="section-slide" type="range" min="-533.4" max="533.4" step="0.5" value="0">
+              <div class="parts-actions">
+                <button id="section-flip" aria-pressed="false">Flip side</button>
+                <button id="section-center">Center cut</button>
+              </div>
+            </div>
+          </details>
+        </section>
       </aside>
+      </div>
     </div>
     <footer><span id="model-summary">32 fabricated pieces · 138 hardware pieces</span><span id="model-size">1066.8 × 711.2 × 803.47 mm</span></footer>
   </main>
@@ -112,8 +134,10 @@
     <div class="dialog-heading"><h2 id="help-title">Using the workbench</h2><button type="button" class="close icon-button" aria-label="Close" data-icon="close"></button></div>
     <dl>
       <dt>Move around</dt><dd>Drag to orbit. Scroll or pinch to zoom. Right-drag or use two fingers to pan.</dd>
-      <dt>Assembly modes</dt><dd>Exploded view separates all parts. Assembly order follows the eleven R10 build steps. Manual mode moves one selected part at a time.</dd>
+      <dt>Assembly modes</dt><dd>Exploded view separates all parts. Assembly order follows the eleven R11 build steps. Manual mode moves one selected part at a time.</dd>
       <dt>Tambour door</dt><dd>With the assembly together, play or scrub the door through its guides. Animation speed also controls the door.</dd>
+      <dt>Fullscreen</dt><dd>Open the Controls tab at the bottom to change the view or operate the assembly.</dd>
+      <dt>Section view</dt><dd>Choose an axis or custom angle, then slide the cut plane through the model or enter an exact offset.</dd>
       <dt>Inspect hardware</dt><dd>Choose a screw or cross dowel in Parts and enable paths. Orange arrows point toward its seat. Use Isolate for a close-up.</dd>
       <dt>Imported models</dt><dd>STL, OBJ, GLB, glTF, PLY, FBX, 3MF, DAE, STEP, IGES and BREP. Named meshes can be inspected or moved independently. Keep assets such as textures and glTF buffers together when choosing files.</dd>
     </dl>

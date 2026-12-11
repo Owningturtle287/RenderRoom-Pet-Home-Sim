@@ -1,4 +1,4 @@
-"""Export the PP42 R10 assembly and playback datums."""
+"""Export the PP42 R11 assembly and playback datums."""
 import argparse
 import json
 import struct
@@ -15,7 +15,7 @@ from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_system import DOOR_WIDTH, travel_spec
 
 
-REVISION = "R10"
+REVISION = "R11"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -25,7 +25,7 @@ DIN_985 = "https://www.tme.eu/Document/9a8e6c7f2c2698cc4119716d93b537bd/B6_BN161
 # Mounting windows are measured along the timeline. 0–1 is the first action.
 PANEL_MOTION = {
     "P01": ("Front panel and door sill", "Panels", (0, -245, 0), (.25, .43), "wall"),
-    "P02": ("Back panel", "Panels", (0, 245, 0), (.82, 1.0), "wall"),
+    "P02": ("Back panel", "Panels", (0, 245, 0), (.89, 1.0), "wall"),
     "P03": ("Left panel and guide", "Panels", (-250, 0, 0), (0, .27), "wall"),
     "P04": ("Right panel and guide", "Panels", (250, 0, 0), (.04, .30), "wall"),
     "P05": ("Roof panel", "Panels", (0, 0, 320), (5.0, 5.21), "roof"),
@@ -151,8 +151,9 @@ def build(destination):
         if part.shape is None:
             export_indexed(path, *cad.component_mesh(part.number, detailed=part.number != "P25"))
         else:
+            tolerance, angle = ((cad.GRIP_MESH_TOLERANCE, cad.GRIP_MESH_ANGLE) if part.number == "P10" else (.12, .34))
             cq.Assembly(part.fitted or part.shape, name=part.number, color=cq.Color(part.color)).export(
-                str(path), "GLB", tolerance=.12, angularTolerance=.34)
+                str(path), "GLB", tolerance=tolerance, angularTolerance=angle)
     export_indexed(destination / "P08.glb", *animation_mesh(*shape_mesh()))
     records.append(dict(id="P08_Segmented_Door", key="P08", p=[(cad.WIDTH - DOOR_WIDTH) / 2, 0, 0],
                         x=[1, 0, 0], z=[0, 0, 1], hardware=False, label="Segmented diamond-mesh door",

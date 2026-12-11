@@ -1,4 +1,4 @@
-"""PP-42 R10. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
+"""PP-42 R11. Run with CadQuery 2.7, NumPy and manifold3d 4.0.
 
 python pet_home_42.py output_directory
 
@@ -116,6 +116,7 @@ POST_D, POST_SEAT_Z = 24.0, 57.0
 GRIP_W, GRIP_D, GRIP_H, GRIP_END_R = 206.0, 36.0, 32.0, 5.0
 GRIP_M5_CB_D, GRIP_M5_CB_DEPTH = 12.0, 35.5
 GRIP_TAP_DRILL_D, GRIP_TAP_DRILL_DEPTH = 4.2, 10.5
+GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE = .009, .045
 
 OUTER_WALL = "#ECE5D7"
 BASE = "#302E2D"
@@ -692,7 +693,7 @@ def mesh_shape(shape, normalize=True, include_datum=False, tolerance=.04, angula
 def write_stl(path, meshes, description=""):
     triangle_type = np.dtype([("normal", "<f4", (3,)), ("points", "<f4", (3, 3)), ("flags", "<u2")])
     with path.open("wb") as stream:
-        stream.write(f"PP-42 R10 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
+        stream.write(f"PP-42 R11 | FULL SCALE | mm{description}".encode("ascii").ljust(80, b" "))
         stream.write(struct.pack("<I", 0))
         total = 0
         for _, vertices, faces, offset in meshes:
@@ -899,11 +900,13 @@ def build(directory):
             assembly_meshes[part.number] = reference
             vertices, faces = component_mesh(part.number) if part.number in custom_hardware else reference
         else:
+            tolerance, angular = ((GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE) if part.number == "P10" else (.17, .32))
             assembly_meshes[part.number] = mesh_shape(part.fitted or part.shape, normalize=False,
-                                                      tolerance=.17, angular=.32)
+                                                      tolerance=tolerance, angular=angular)
             if part.hardware:
                 continue
-            vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count)
+            tolerance, angular = ((GRIP_MESH_TOLERANCE, GRIP_MESH_ANGLE) if part.number == "P10" else (.04, .08))
+            vertices, faces = mesh_shape(part.shape, normalize=index >= panel_count, tolerance=tolerance, angular=angular)
         # The individual boards retain their stock datums for the drill map.
         # The combined layout uses each part's actual lower bounding corner.
         if part.number == "P26":
@@ -924,7 +927,7 @@ def build(directory):
     layout.append((p08[0], flat, door_faces, (25.0, layout_top + 25.0, 0)))
     write_stl(stl_dir / "All_Components_Flat.stl", layout)
     write_3mf(mf_dir / "All_Components_Flat.3mf", layout)
-    assembly = cq.Assembly(name="PP_42_R10_Rigid_CAD_Parts")
+    assembly = cq.Assembly(name="PP_42_R11_Rigid_CAD_Parts")
     for item in fabricated:
         if item.part.shape is not None:
             assembly.add(item.part.fitted or item.part.shape, loc=item.location, name=item.name,
@@ -944,7 +947,7 @@ def build(directory):
                                                tolerance=.18)
     posed_door = track.CurtainPose(anim_vertices, hinge_stations()).at()
     installed_meshes.append((p08[0], posed_door, anim_faces, door_placing))
-    write_stl(directory / "PP42_Assembly_R10.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
+    write_stl(directory / "PP42_Assembly_R11.stl", installed_meshes, " | ASSEMBLED WITH HARDWARE")
     write_drill_map(directory / "Drill_Map_mm.csv")
     write_joinery_map(directory / "Joinery_Map_mm.csv")
 

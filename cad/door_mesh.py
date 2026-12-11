@@ -14,7 +14,6 @@ HALF_WEB = 2.0
 HALF_SHOULDER = 4.1
 RAIL_DEPTH = 6.8
 PULL_DEPTH = 17.8
-TONGUE_PROJECTION = 12.0
 TONGUE_ROOT = 684.0
 TONGUE_TIP = 672.0
 TONGUE_ROOT_THICKNESS = 6.8
@@ -133,14 +132,14 @@ def rail_as_mesh():
 def tapered_tongue():
     cx = WIDTH / 2
     tongue_in_plan = manifold.CrossSection([
-        (cx - TONGUE_TIP / 2, -TONGUE_PROJECTION), (cx + TONGUE_TIP / 2, -TONGUE_PROJECTION),
+        (cx - TONGUE_TIP / 2, -TONGUE_LENGTH), (cx + TONGUE_TIP / 2, -TONGUE_LENGTH),
         (cx + TONGUE_ROOT / 2, 0), (cx + TONGUE_ROOT / 2, 2),
         (cx - TONGUE_ROOT / 2, 2), (cx - TONGUE_ROOT / 2, 0),
     ]).offset(-1.35).offset(1.35, manifold.JoinType.Round, quality=24)
     taper = manifold.CrossSection([
-        (-TONGUE_PROJECTION - 1, 0), (3, 0), (3, TONGUE_ROOT_THICKNESS),
-        (0, TONGUE_ROOT_THICKNESS), (-TONGUE_PROJECTION, TONGUE_TIP_THICKNESS),
-        (-TONGUE_PROJECTION - 1, TONGUE_TIP_THICKNESS),
+        (-TONGUE_LENGTH - 1, 0), (3, 0), (3, TONGUE_ROOT_THICKNESS),
+        (0, TONGUE_ROOT_THICKNESS), (-TONGUE_LENGTH, TONGUE_TIP_THICKNESS),
+        (-TONGUE_LENGTH - 1, TONGUE_TIP_THICKNESS),
     ]).extrude(WIDTH).transform(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0)))
     result = tongue_in_plan.extrude(TONGUE_ROOT_THICKNESS) ^ taper
     assert len(result.decompose()) == 1

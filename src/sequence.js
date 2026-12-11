@@ -35,5 +35,7 @@ export function sequencePose(part, time) {
     slide = .82 * (1 - progress(time, [5.25, 5.51]));
     lift += .14 * progress(time, [5.07, 5.24]) * (1 - progress(time, [5.52, 5.67]));
   }
-  return { amount: 1 - installed, lift, slide, visible: time >= part.window[0] - .03 };
+  const start = part.window[0];
+  const parking = part.door || start === 0 ? 0 : 1 - progress(time, [part.key === 'P02' ? .81 : start - .3, start]);
+  return { amount: 1 - installed, lift, slide, parking };
 }

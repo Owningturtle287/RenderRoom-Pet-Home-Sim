@@ -18,9 +18,9 @@ const views = {
 };
 
 export async function loadBuiltIn() {
-  const folder = new URL('models/r10/', new URL(import.meta.env.BASE_URL, document.baseURI));
+  const folder = new URL('models/r11/', new URL(import.meta.env.BASE_URL, document.baseURI));
   const response = await fetch(new URL('assembly.json', folder));
-  if (!response.ok) throw new Error('The R10 geometry is unavailable.');
+  if (!response.ok) throw new Error('The R11 geometry is unavailable.');
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
@@ -81,6 +81,7 @@ function makeFloor() {
 export function createScene(host, onPick) {
   const scene = new T.Scene();
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.localClippingEnabled = true;
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -133,8 +134,9 @@ export function createScene(host, onPick) {
     point.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
     ray.setFromCamera(point, camera);
     const seen = ray.intersectObjects(entries.filter((entry) => entry.node.visible).map((entry) => entry.node));
-    if (!seen.length) return;
-    let node = seen[0].object;
+    const picked = seen.find(hit => !sectionActive || cutPlane.distanceToPoint(hit.point) >= -1e-5);
+    if (!picked) return;
+    let node = picked.object;
     while (node && !node.userData.partId) node = node.parent;
     if (node?.userData.partId) onPick(node.userData.partId);
   });
@@ -148,6 +150,11 @@ export function createScene(host, onPick) {
   const isReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const poseTarget = new T.Vector3();
   const turn = new T.Quaternion();
+  const restingBounds = new T.Box3();
+  const parkedBounds = new T.Box3();
+  const cutPlane = new T.Plane();
+  const clippingPlanes = [cutPlane];
+  let sectionActive = false;
 
   new ResizeObserver(() => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -159,7 +166,41 @@ export function createScene(host, onPick) {
 
   controls.addEventListener('start', () => { move = null; });
 
+  function parkPosition(part, axis) {
+    const parked = part.p.clone().add(part.spread);
+    if (part.key === 'P02') parked.y += .42;
+    if (part.key === 'P25' || part.key === 'P26') parked.addScaledVector(axis, .28);
+    if (part.key === 'P27') parked.z += .15;
+    if (part.key === 'P28' || part.key === 'P29') {
+      parked.y += .065;
+      parked.z += .17;
+    }
+    return parked;
+  }
+
+  function targetPosition(entry, pose, sequence, target) {
+    const {part, parked} = entry;
+    target.copy(part.p).addScaledVector(sequence ? part.approach : part.spread, pose.amount);
+    if (pose.parking) target.lerp(parked, pose.parking);
+    target.z += pose.lift;
+    target.x += pose.slide;
+    return target;
+  }
+
+  function setSection(plane) {
+    if (plane) cutPlane.copy(plane);
+    const enabled = Boolean(plane);
+    if (sectionActive === enabled) return;
+    sectionActive = enabled;
+    for (const entry of entries) for (const [material, side] of entry.surfaceMaterials) {
+      material.clippingPlanes = enabled ? clippingPlanes : null;
+      material.side = enabled ? T.DoubleSide : side;
+      material.needsUpdate = true;
+    }
+  }
+
   function setModel(model) {
+    setSection(null);
     for (const {node} of entries) node.traverse((entry) => {
       if (entry.isMesh) {
         for (const material of Array.isArray(entry.material) ? entry.material : [entry.material]) material.dispose();
@@ -177,19 +218,34 @@ export function createScene(host, onPick) {
       node.position.copy(part.p);
       node.add(part.visual);
       const highlight = [];
+      const surfaceMaterials = [];
       node.traverse((child) => {
         if (!child.isMesh) return;
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         const custom = materials.map((m) => m.clone());
         child.material = Array.isArray(child.material) ? custom : custom[0];
         highlight.push(...custom.filter((m) => m.emissive).map((m) => [m, m.emissive.clone()]));
+        surfaceMaterials.push(...custom.map(material => [material, material.side]));
       });
       root.add(node);
       const moveDoor = part.door && model.door ? mountCurtain(part.visual, model.door) : null;
       moveDoor?.(0);
       return { part, node, moveDoor, doorDimensions: model.door, guideAxis: part.routeAxis ? vector(part.routeAxis) : axis,
-        rest: node.quaternion.clone(), highlight, selected: false };
+        rest: node.quaternion.clone(), parked: parkPosition(part, axis), highlight, surfaceMaterials, selected: false };
     });
+    restingBounds.makeEmpty();
+    restingBounds.setFromObject(root);
+    parkedBounds.copy(restingBounds);
+    if (model.builtIn) {
+      const bounds = new T.Box3();
+      for (const entry of entries) {
+        const {part, node, moveDoor} = entry;
+        if (moveDoor) moveDoor((model.door.travel + model.door.height) / 1000);
+        bounds.setFromObject(node);
+        parkedBounds.union(bounds.translate(targetPosition(entry, sequencePose(part, 0), true, poseTarget).sub(part.p)));
+        moveDoor?.(0);
+      }
+    }
     floor.visible = model.builtIn;
     activeCamera = 'orbit';
     lastGuideKey = '';
@@ -200,12 +256,9 @@ export function createScene(host, onPick) {
     const box = new T.Box3();
     for (const {node} of entries) if (node.visible) box.expandByObject(node);
     if (box.isEmpty()) box.set(new T.Vector3(0,0,0), new T.Vector3(1,.72,.8));
-    if (sequenceRoom && !state.isolated) {
-      box.expandByPoint(new T.Vector3(1.53, .96, 1.40));
-      box.expandByPoint(new T.Vector3(-.24, -.24, -.12));
-    }
+    if (sequenceRoom && !state.isolated) box.union(parkedBounds);
     if (state.mode === 'exploded' && state.amount < .05 && !state.isolated && entries[0]?.part.key === 'P01') {
-      box.set(new T.Vector3(0,0,0), new T.Vector3(1.0668,.7112,.80264));
+      box.copy(restingBounds);
     }
     const center = box.getCenter(new T.Vector3());
     const dims = box.getSize(new T.Vector3());
@@ -229,7 +282,7 @@ export function createScene(host, onPick) {
     state = nextState;
     for (const entry of entries) {
       const {part} = entry;
-      let pose = { amount: 0, lift: 0, slide: 0, visible: true };
+      let pose = { amount: 0, lift: 0, slide: 0, parking: 0 };
       if (state.mode === 'sequence' && !state.isolated) pose = sequencePose(part, state.timeline);
       if (state.mode === 'exploded' && !state.isolated) pose.amount = state.amount;
       if (state.mode === 'manual' && !state.isolated) pose.amount = state.manual.get(part.id) ?? 0;
@@ -240,8 +293,8 @@ export function createScene(host, onPick) {
         entry.moveDoor(distance / 1000);
       }
       entry.pose = pose;
-      const show = (pose.visible || state.selected === part.id || state.isolated === part.id) &&
-        (!state.isolated || state.isolated === part.id) && (state.hardware || !part.hardware || state.isolated === part.id || state.selected === part.id);
+      const show = (!state.isolated || state.isolated === part.id) &&
+        (state.hardware || !part.hardware || state.isolated === part.id || state.selected === part.id);
       entry.node.visible = show;
       const selected = state.selected === part.id && !state.isolated;
       if (selected !== entry.selected) {
@@ -256,7 +309,7 @@ export function createScene(host, onPick) {
 
   function aimGuides() {
     let routes = [];
-    if (state.guides && !state.isolated) {
+    if (state.guides && !state.isolated && !sectionActive) {
       const selected = entries.find(({part}) => part.id === state.selected);
       if (selected?.part.route) routes = [selected];
       else if (state.mode === 'sequence' && state.hardware) routes = entries.filter(({part}) =>
@@ -305,10 +358,7 @@ export function createScene(host, onPick) {
     for (const entry of entries) {
       const {node, part, pose, rest} = entry;
       if (!pose) continue;
-      const offset = state.mode === 'sequence' ? part.approach : part.spread;
-      poseTarget.copy(part.p).addScaledVector(offset, pose.amount);
-      poseTarget.z += pose.lift;
-      poseTarget.x += pose.slide;
+      targetPosition(entry, pose, state.mode === 'sequence', poseTarget);
       if (node.visible) node.position.lerp(poseTarget, follow);
       else node.position.copy(poseTarget);
       if (part.route === 'screw') {
@@ -326,7 +376,8 @@ export function createScene(host, onPick) {
     controls.update();
     renderer.render(scene, camera);
   });
-  return { setModel, apply, frame, tick: (callback) => { renderCallback = callback; } };
+  return { setModel, setSection, modelBounds: () => restingBounds.clone(), apply, frame,
+    tick: (callback) => { renderCallback = callback; } };
 }
 
 export function partFromObject(object, id, center, modelCenter) {

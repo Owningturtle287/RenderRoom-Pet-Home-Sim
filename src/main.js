@@ -3,6 +3,7 @@ import './icons.js';
 import { createScene, loadBuiltIn } from './scene.js';
 import { loadImport, modelStore } from './importer.js';
 import { clamp, mix, smooth, steps, finalStep } from './sequence.js';
+import { connectSection } from './section.js';
 
 const el = (id) => document.getElementById(id);
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
@@ -32,6 +33,7 @@ try {
   controls.inert = true;
   ui.upload.disabled = true;
 }
+const resetSection = connectSection(ui, plane => runtime?.setSection(plane));
 
 function message(text) {
   ui['load-state'].textContent = text;
@@ -129,6 +131,7 @@ function moveProgress(value, button = '') {
     state[field] = value;
     stop();
     updateScene();
+    if (field === 'timeline') laterFit(ui.camera.value, value < finalStep);
     return;
   }
   animation = { field, from: state[field], to: value, button, elapsed: 0 };
@@ -146,10 +149,13 @@ runtime?.tick((dt, elapsed) => {
   if (animation) {
     const tween = animation;
     const seconds = Math.abs(tween.to - tween.from) * (tween.field === 'timeline' ? 2.25 : 1.32);
-    tween.elapsed += dt * state.speed;
+    tween.elapsed += elapsed * state.speed;
     const progress = clamp(tween.elapsed / Math.max(seconds, .16));
     state[tween.field] = mix(tween.from, tween.to, tween.field === 'amount' ? smooth(progress) : progress);
-    if (progress === 1) animation = null;
+    if (progress === 1) {
+      animation = null;
+      if (tween.field === 'timeline' && tween.to === finalStep) laterFit();
+    }
   }
   if (doorAnimation) {
     const tween = doorAnimation;
@@ -210,6 +216,7 @@ function showModel(model, id) {
     groups.get(part.group).append(new Option(part.label, part.id));
   }
   runtime.setModel(model);
+  resetSection(runtime.modelBounds(), model.builtIn);
   updateScene();
   updateUI();
   laterFit();
@@ -222,7 +229,7 @@ async function changeModel(id) {
   const version = ++changeId;
   const record = localModels.get(id);
   controls.inert = true;
-  message(id === 'pp42' ? 'Loading R10 geometry…' : 'Opening model…');
+  message(id === 'pp42' ? 'Loading R11 geometry…' : 'Opening model…');
   try {
     let model = id === 'pp42' ? await (builtin ||= loadBuiltIn()) : imported.get(id);
     if (!model) {
@@ -261,9 +268,11 @@ ui.timeline.addEventListener('input', () => {
   stop();
   state.isolated = '';
   const field = state.mode === 'sequence' ? 'timeline' : 'amount';
+  const atAssemblyBoundary = field === 'timeline' && (state.timeline === finalStep || value === finalStep);
   state[field] = value / (field === 'amount' ? 100 : 1);
   updateScene();
   updateUI();
+  if (atAssemblyBoundary) laterFit(ui.camera.value, value < finalStep);
 });
 ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? finalStep : 0, 'assemble'));
 ui.disassemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 0 : 1, 'disassemble'));
@@ -301,13 +310,76 @@ for (const name of ['hardware', 'guides']) ui[name].addEventListener('change', (
 });
 ui.camera.addEventListener('change', () => runtime?.frame(ui.camera.value));
 ui.fit.addEventListener('click', () => runtime?.frame(ui.camera.value));
-ui.full.hidden = !stage.requestFullscreen;
+let immersive = false;
+let nativeFullscreen = false;
+let tabStart = null;
+let tabDragged = false;
+
+function setDrawer(open) {
+  const shown = immersive && open;
+  controls.hidden = immersive && !shown;
+  ui['controls-tab'].setAttribute('aria-expanded', String(shown));
+  ui.workspace.classList.toggle('drawer-open', shown);
+}
+
+function setImmersive(active) {
+  immersive = active;
+  ui.workspace.classList.toggle('immersive', active);
+  document.body.classList.toggle('immersive-open', active);
+  for (const surrounding of document.querySelectorAll('.topbar, main > .heading, main > footer')) surrounding.inert = active;
+  ui['controls-tab'].hidden = !active;
+  const label = active ? 'Exit fullscreen' : 'Enter fullscreen';
+  ui.full.setAttribute('aria-pressed', String(active));
+  ui.full.setAttribute('aria-label', label);
+  ui.full.title = label;
+  setDrawer(false);
+  ui.full.focus({preventScroll: true});
+  if (runtime) laterFit(ui.camera.value, state.mode === 'sequence' && state.timeline < finalStep);
+}
+
+async function closeImmersive() {
+  if (document.fullscreenElement === ui.workspace) {
+    try { await document.exitFullscreen(); } catch { return; }
+  }
+  nativeFullscreen = false;
+  if (immersive) setImmersive(false);
+}
+
 ui.full.addEventListener('click', async () => {
+  if (immersive) return closeImmersive();
+  setImmersive(true);
   try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await stage.requestFullscreen();
-    laterFit();
-  } catch { message('Fullscreen is unavailable in this browser.'); }
+    await ui.workspace.requestFullscreen?.();
+  } catch {
+    // The fixed viewport and drawer also work without the native API.
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement === ui.workspace) nativeFullscreen = true;
+  else if (nativeFullscreen) {
+    nativeFullscreen = false;
+    setImmersive(false);
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && immersive && !nativeFullscreen) closeImmersive();
+});
+ui['controls-tab'].addEventListener('pointerdown', event => {
+  tabStart = event.clientY;
+  tabDragged = false;
+  ui['controls-tab'].setPointerCapture(event.pointerId);
+});
+ui['controls-tab'].addEventListener('pointerup', event => {
+  if (tabStart !== null && Math.abs(event.clientY - tabStart) >= 25) {
+    tabDragged = true;
+    setDrawer(event.clientY < tabStart);
+  }
+  tabStart = null;
+});
+ui['controls-tab'].addEventListener('pointercancel', () => { tabStart = null; });
+ui['controls-tab'].addEventListener('click', () => {
+  if (!tabDragged) setDrawer(controls.hidden);
+  tabDragged = false;
 });
 ui.help.addEventListener('click', () => el('help-dialog').showModal());
 for (const button of document.querySelectorAll('dialog .close')) {

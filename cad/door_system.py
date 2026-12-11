@@ -6,9 +6,9 @@ import numpy as np
 
 
 DOOR_WIDTH = 1016.0
-DOOR_HEIGHT = 612.6  # bottom of tongue to top of curtain
+TONGUE_LENGTH = 18.0
+DOOR_HEIGHT = 600.6 + TONGUE_LENGTH  # bottom of tongue to top of curtain
 ORIGINAL_BODY_BOTTOM = 117.64
-TONGUE_LENGTH = 12.0
 PATH_BOTTOM = ORIGINAL_BODY_BOTTOM - TONGUE_LENGTH
 PATH_Y = 28.0
 PATH_TOP = 701.10
@@ -28,7 +28,7 @@ LEDGE_THICKNESS = 12.7
 # The 0.15 relief is relative to the carrier's neutral back plane.
 LEDGE_FACE = -.15
 POCKET_MOUTH = 117.12
-POCKET_BOTTOM = 101.5
+POCKET_BOTTOM = 95.5
 
 
 def travel_spec(hinges=()):
@@ -109,12 +109,12 @@ def sill_receiver(width, board):
     # lift has a wider lead-in, so both tongue corners can find the seat.
     slot = cq.Solid.makeLoft([
         rectangle(POCKET_BOTTOM - 1, 674.4, -5.55, 1.30),
-        rectangle(105.2, 675.0, -5.65, 1.30),
+        rectangle(POCKET_BOTTOM + 3.7, 675.0, -5.65, 1.30),
         rectangle(115.75, 686.0, -7.90, 1.30),
         rectangle(POCKET_MOUTH + 1, 690.2, -8.35, 2.35),
     ], ruled=True)
     receiver = outer.cut(slot)
     bridges = [cq.Solid.makeBox(10, PATH_Y + 10.3 - board + .85, 3.4,
-                                (center + position - 5, board - .85, 99.1))
+                                (center + position - 5, board - .85, POCKET_BOTTOM - 2.4))
                for position in (-250, -125, 0, 125, 250)]
     return receiver.fuse(*bridges).clean()
