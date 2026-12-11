@@ -3,7 +3,7 @@
 A touch-friendly workbench for the full-size PP42 R12 pet home. Each side panel has straight upper and end rebates machined from the same 6.25 mm shoulder datum. The roof skirt has local clearance cuts inside the corners. The rounded front and back returns seat against the squared side laps.
 
 - **Tambour door** opens, closes, or scrubs to an intermediate position in the assembled view. Slats move as rigid sections and the 4 mm hinge webs flex between them. The shared animation speed also controls door playback. Select the door in Parts to inspect its motion in isolation.
-- **Fullscreen** fills the viewport with the assembly. Click or swipe the bottom **Controls** tab to show or tuck away the controls.
+- **Fullscreen** fills the viewport with the assembly. Use **Quick actions** for the door and in-order playback. Click or swipe the bottom **Controls** tab for the full controls.
 - **Section view** exposes the interior with an X, Y, Z, or custom cut plane. Scrub the offset, enter an exact value, or flip the retained side.
 - **Exploded view** separates the assembly smoothly. **Assembly order** follows the eleven R12 shop steps and keeps removed parts visible in their parked positions. **Manual** moves one selected component independently.
 - The Parts menu includes 32 enclosure and cover pieces and 138 fastener pieces, including the 16 printable vent bolts and nuts. Select a screw or cross dowel to trace its installation direction, or isolate a component for close inspection.

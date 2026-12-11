@@ -54,6 +54,21 @@ function updateScene() {
   runtime.apply(state);
 }
 
+function quickDoorTarget() {
+  return (doorAnimation?.to ?? state.doorPosition) < .5 ? 1 : 0;
+}
+
+function sequencePosition() {
+  if (state.mode === 'sequence') return state.timeline;
+  if (state.mode === 'manual') return state.manual.size ? 0 : finalStep;
+  return finalStep * (1 - state.amount);
+}
+
+function quickSequenceTarget() {
+  const destination = animation?.field === 'timeline' ? animation.to : sequencePosition();
+  return destination >= finalStep - .001 ? 0 : finalStep;
+}
+
 function updateUI() {
   if (!current) return;
   const sequence = state.mode === 'sequence';
@@ -101,6 +116,10 @@ function updateUI() {
   ui['door-position'].disabled = !state.doorReady;
   ui['door-open'].disabled = !state.doorReady || opening === 100;
   ui['door-close'].disabled = !state.doorReady || opening === 0;
+  ui['quick-actions'].hidden = !current.builtIn;
+  ui['quick-door'].disabled = !state.doorReady;
+  ui['quick-door'].textContent = quickDoorTarget() ? 'Open door' : 'Close door';
+  ui['quick-sequence'].textContent = quickSequenceTarget() === 0 ? 'Disassemble in order' : 'Assemble in order';
 }
 
 function laterFit(direction = ui.camera.value, room = false) {
@@ -129,8 +148,9 @@ function moveProgress(value, button = '') {
   const field = state.mode === 'sequence' ? 'timeline' : 'amount';
   if (reductions.matches || Math.abs(value - state[field]) < .0001) {
     state[field] = value;
-    stop();
+    animation = null;
     updateScene();
+    updateUI();
     if (field === 'timeline') laterFit(ui.camera.value, value < finalStep);
     return;
   }
@@ -174,12 +194,13 @@ function operateDoor(target) {
     doorAnimation = null;
     state.doorPosition = target;
     updateScene();
-    updateUI();
   } else doorAnimation = { from: state.doorPosition, to: target, elapsed: 0 };
+  updateUI();
 }
 
 ui['door-open'].addEventListener('click', () => operateDoor(1));
 ui['door-close'].addEventListener('click', () => operateDoor(0));
+ui['quick-door'].addEventListener('click', () => operateDoor(quickDoorTarget()));
 ui['door-position'].addEventListener('input', () => {
   if (!state.doorReady) return;
   doorAnimation = null;
@@ -276,6 +297,16 @@ ui.timeline.addEventListener('input', () => {
 });
 ui.assemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? finalStep : 0, 'assemble'));
 ui.disassemble.addEventListener('click', () => moveProgress(state.mode === 'sequence' ? 0 : 1, 'disassemble'));
+ui['quick-sequence'].addEventListener('click', () => {
+  if (!current?.builtIn) return;
+  const target = quickSequenceTarget();
+  if (state.mode !== 'sequence') {
+    state.timeline = sequencePosition();
+    animation = null;
+    state.mode = 'sequence';
+  }
+  moveProgress(target, target === 0 ? 'disassemble' : 'assemble');
+});
 ui.back.addEventListener('click', () => moveProgress(Math.max(0, Math.ceil(state.timeline - 1e-5) - 1)));
 ui.next.addEventListener('click', () => moveProgress(Math.min(finalStep, Math.floor(state.timeline + 1e-5) + 1)));
 ui.speed.addEventListener('change', () => {
@@ -324,6 +355,7 @@ function setDrawer(open) {
 
 function setImmersive(active) {
   immersive = active;
+  ui['quick-actions'].open = false;
   ui.workspace.classList.toggle('immersive', active);
   document.body.classList.toggle('immersive-open', active);
   for (const surrounding of document.querySelectorAll('.topbar, main > .heading, main > footer')) surrounding.inert = active;
@@ -361,8 +393,18 @@ document.addEventListener('fullscreenchange', () => {
     setImmersive(false);
   }
 });
+document.addEventListener('pointerdown', event => {
+  const menu = ui['quick-actions'];
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && immersive && !nativeFullscreen) closeImmersive();
+  if (event.key !== 'Escape' || !immersive) return;
+  const menu = ui['quick-actions'];
+  if (menu.open) {
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  } else if (!nativeFullscreen) closeImmersive();
 });
 ui['controls-tab'].addEventListener('pointerdown', event => {
   tabStart = event.clientY;

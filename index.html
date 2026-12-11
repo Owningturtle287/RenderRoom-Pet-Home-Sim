@@ -36,6 +36,13 @@
           <span class="orbit-hint">Drag to orbit <b>·</b> Scroll or pinch to zoom</span>
         </div>
         <button id="full" class="icon-button fullscreen-toggle" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen" data-icon="expand"></button>
+        <details id="quick-actions" class="quick-actions" hidden>
+          <summary>Quick actions <i data-icon="chevron"></i></summary>
+          <div class="quick-actions-panel">
+            <button id="quick-door" type="button">Open door</button>
+            <button id="quick-sequence" type="button">Disassemble in order</button>
+          </div>
+        </details>
         <div id="drag-target" hidden>Drop a model and its companion files</div>
       </section>
       <div class="control-dock">
@@ -136,7 +143,7 @@
       <dt>Move around</dt><dd>Drag to orbit. Scroll or pinch to zoom. Right-drag or use two fingers to pan.</dd>
       <dt>Assembly modes</dt><dd>Exploded view separates all parts. Assembly order follows the eleven R12 build steps. Manual mode moves one selected part at a time.</dd>
       <dt>Tambour door</dt><dd>With the assembly together, play or scrub the door through its guides. Animation speed also controls the door.</dd>
-      <dt>Fullscreen</dt><dd>Open the Controls tab at the bottom to change the view or operate the assembly.</dd>
+      <dt>Fullscreen</dt><dd>Use Quick actions to move the door or play the assembly in order. The Controls tab at the bottom opens the full controls.</dd>
       <dt>Section view</dt><dd>Choose an axis or custom angle, then slide the cut plane through the model or enter an exact offset.</dd>
       <dt>Inspect hardware</dt><dd>Choose a screw or cross dowel in Parts and enable paths. Orange arrows point toward its seat. Use Isolate for a close-up.</dd>
       <dt>Imported models</dt><dd>STL, OBJ, GLB, glTF, PLY, FBX, 3MF, DAE, STEP, IGES and BREP. Named meshes can be inspected or moved independently. Keep assets such as textures and glTF buffers together when choosing files.</dd>

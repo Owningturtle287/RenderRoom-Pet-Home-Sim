@@ -146,6 +146,24 @@ body.immersive-open { overflow: hidden; }
 .workspace.immersive .stage { position: absolute; inset: 0; height: 100%; margin: 0; border: 0; border-radius: 0; }
 .workspace.immersive .view-tools { left: max(13px, env(safe-area-inset-left)); top: max(13px, env(safe-area-inset-top)); }
 .workspace.immersive .fullscreen-toggle { bottom: auto; right: max(13px, env(safe-area-inset-right)); top: max(13px, env(safe-area-inset-top)); }
+.workspace:not(.immersive) .quick-actions { display: none; }
+.quick-actions {
+  position: absolute; top: max(13px, env(safe-area-inset-top));
+  right: calc(max(13px, env(safe-area-inset-right)) + 43px);
+  margin: 0; border: 0; font-size: 12px;
+}
+.quick-actions summary {
+  min-height: 36px; gap: 6px; padding: 0 9px;
+  border: 1px solid #dce2da; border-radius: 9px; background: #fdfefb;
+}
+.quick-actions summary:hover, .quick-actions[open] summary { background: var(--green-bg); }
+.quick-actions-panel {
+  position: absolute; top: calc(100% + 5px); right: 0;
+  min-width: max-content; display: grid; gap: 4px; padding: 5px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  box-shadow: 0 5px 18px #263c2921;
+}
+.quick-actions-panel button { justify-content: start; border-color: transparent; }
 .workspace.immersive .stage-footer { bottom: calc(58px + env(safe-area-inset-bottom)); }
 .workspace.immersive.drawer-open .stage-footer { visibility: hidden; }
 .workspace.immersive .control-dock { position: absolute; z-index: 2; bottom: env(safe-area-inset-bottom); left: 50%; width: min(780px, calc(100% - 20px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
@@ -159,4 +177,12 @@ body.immersive-open { overflow: hidden; }
   .workspace.immersive .controls { display: block; max-height: 56dvh; }
   .workspace.immersive .controls section + section { border-left: 0; border-top: 1px solid var(--line); }
   .workspace.immersive .stage .icon-button { width: 44px; height: 44px; }
+  .quick-actions { right: calc(max(13px, env(safe-area-inset-right)) + 51px); }
+}
+@media (max-width: 420px) {
+  .quick-actions {
+    top: calc(max(13px, env(safe-area-inset-top)) + 43px);
+    right: max(13px, env(safe-area-inset-right));
+  }
+  .quick-actions summary { min-height: 44px; }
 }
