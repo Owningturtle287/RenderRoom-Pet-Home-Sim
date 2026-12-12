@@ -515,7 +515,7 @@ def make_parts(hinged=False):
         flank = round_opening(flank, side_center, rebate_w, rebate_h, BOARD, VENT_LIP_R)
     flank = round_opening(flank, side_center, VENT_W, VENT_H, 0, VENT_LIP_R)
     if hinged:
-        flank = round_opening(flank, side_center, VENT_W, VENT_H, BOARD, VENT_LIP_R)
+        flank = flank.cut(side_access.door_seat(VENT_W, VENT_H, VENT_R, side_center, BOARD))
     else:
         flank = round_opening(flank, side_center, VENT_W, VENT_H, ledge_z, VENT_LEDGE_LIP_R)
         flank = cut_vertical(flank, fit.vent_corners(VENT_W, VENT_H, VENT_R, side_center),
@@ -524,7 +524,8 @@ def make_parts(hinged=False):
     flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
     flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
     if hinged:
-        left, right = (flank.fuse(*side_access.wall_fittings(side_center, BOARD, side)).clean()
+        left, right = (flank.cut(*side_access.hinge_reliefs(side_center, BOARD, side))
+                       .fuse(*side_access.wall_fittings(side_center, BOARD, side)).clean()
                        for side in ("left", "right"))
     else:
         left_guide = track.guide_left(BOARD)

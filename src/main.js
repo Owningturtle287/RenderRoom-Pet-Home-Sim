@@ -21,7 +21,7 @@ let current = null;
 let activeId = 'pp42';
 const builtIns = new Map([
   ['pp42', {name: 'PP42 · Tambour', folder: 'r20'}],
-  ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged'}],
+  ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged-r22'}],
 ]);
 const loadedBuiltIns = new Map();
 let runtime;

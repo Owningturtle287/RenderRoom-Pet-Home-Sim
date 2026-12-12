@@ -19,6 +19,7 @@ from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 
 REVISION = "R20"
+HINGED_REVISION = "R22"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -189,7 +190,7 @@ def build(destination):
 
 
 def build_hinged(destination):
-    destination = destination / "hinged"
+    destination = destination / f"hinged-{HINGED_REVISION.lower()}"
     destination.mkdir(parents=True, exist_ok=True)
     parts = cad.make_parts(hinged=True)
     by_key = {part.number: part for part in parts}
@@ -245,7 +246,7 @@ def build_hinged(destination):
             cad.VENT_W, cad.VENT_H, cad.VENT_R, hand, cad.mesh_shape))
         add(door, pivot_frame, "", f"{hand.title()} hinged mesh door", "Side doors",
             (direction*200, 0, 0), (7.03, 7.30), swingSide=index,
-            spec="6.4 mm rigid diamond grille · two rear hinge knuckles · 100° outward swing")
+            spec="Flush 6.4 mm diamond grille · recessed rear hinges · 100° outward swing")
         pin_x = direction * side.HINGE_X
         pivots.append((pivot_frame * cad.placement((pin_x, 0, side.HINGE_Z))).toTuple()[0])
         for number, y in enumerate(side.HINGE_HEIGHTS, 1):
@@ -253,7 +254,7 @@ def build_hinged(destination):
             add(hinge_pin, cad.placement(world), f"_{hand}_{number}",
                 f"{hand.title()} {'lower' if number == 1 else 'upper'} hinge pin", "Side door fittings",
                 (0, 0, 106), (7.32, 7.53), spec="Ø4.9 mm serviceable pin · retaining rings at the lower knuckle")
-        bolt_frame = pivot_frame * cad.placement((direction * side.BOLT_CENTER, -DROP, 0), (direction, 0, 0))
+        bolt_frame = pivot_frame * cad.placement((direction * side.BOLT_CENTER, -DROP, side.BOLT_Z), (direction, 0, 0))
         for key, name, approach, window in [
             ("P30", "sliding blade", (0, 112, 0), (7.50, 7.73)),
             ("P31", "lift-to-slide thumb tab", (direction*92, 0, 0), (7.75, 7.99)),
@@ -263,8 +264,8 @@ def build_hinged(destination):
                 spec="Lift 3.175 mm, slide 52 mm, and drop into the retaining slot")
     assert len({row["id"] for row in records}) == len(records)
     shared = sorted({r["key"] for r in records} - {"P01", "P02", "P03", "P04", "P32", "P33", "P34", "P35"})
-    width = cad.WIDTH + 2 * max(side.KEEPER_PROJECTION, THUMB_FACE)
-    manifest = dict(revision="R21", size=[width, cad.DEPTH, cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13],
+    width = cad.WIDTH + 2 * max(side.KEEPER_PROJECTION, THUMB_FACE + side.BOLT_Z)
+    manifest = dict(revision=HINGED_REVISION, size=[width, cad.DEPTH, cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13],
                     parts=records, sharedParts=shared, title="Pet home · Hinged sides",
                     hinges=dict(pivots=pivots, angle=side.HINGE_SWING, stroke=STROKE, lift=DROP))
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
