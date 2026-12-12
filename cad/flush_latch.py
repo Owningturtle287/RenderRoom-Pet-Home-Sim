@@ -20,6 +20,9 @@ TIP_X = -56.6
 JAMB_X = -44.3
 SPRING_STOP = 35.0
 SPRING_LENGTH = 29.0
+SPRING_Y, SPRING_Z = -9.0, -8.1
+SPRING_GUIDE_X = 15.0
+SPRING_GUIDE_RADIUS = .8
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -60,7 +63,9 @@ def housing():
     rail_feet = [box(x, x+2.4, 35.1, 37.5, -8.8, -3.55) for x in (9.0, 19.2)]
     rail_top = box(9.0, 21.6, 35.5, 37, -5.1, -.44)
     spring_seat = box(SPRING_STOP, 39.2, -12.1, -5.9, -12.5, -5.4)
-    return body.fuse(*ears, *rails, *rail_feet, rail_top, spring_seat).cut(pivot_bore).clean()
+    spring_guide = cq.Solid.makeCylinder(SPRING_GUIDE_RADIUS, SPRING_STOP - SPRING_GUIDE_X + .6,
+                                         (SPRING_GUIDE_X, SPRING_Y, SPRING_Z), (1, 0, 0))
+    return body.fuse(*ears, *rails, *rail_feet, rail_top, spring_seat, spring_guide).cut(pivot_bore).clean()
 
 
 def jamb_pocket():
@@ -89,7 +94,8 @@ def bolt():
     strip = cq.Workplane('XZ', origin=(0, -5.35, 0)).polyline(outline).close().extrude(7.3).val()
     yoke = box(-3.6, 3.6, -10.25, -6.2, -25.05, -9.5)
     slot = box(-1.65, 1.65, -10.7, -5.9, -24.0, -13.0)
-    return strip.fuse(yoke).cut(slot).clean()
+    guide_bore = cq.Solid.makeCylinder(1.06, 13.2, (-7, SPRING_Y, SPRING_Z), (1, 0, 0))
+    return strip.fuse(yoke).cut(slot, guide_bore).clean()
 
 
 def lock_slider():
@@ -110,4 +116,4 @@ def return_spring():
     path = cq.Wire.makeHelix(SPRING_LENGTH / 8, SPRING_LENGTH, 1.46, lefthand=False)
     spring = (cq.Workplane("XZ", origin=(1.46, 0, 0)).circle(.28)
               .sweep(path, isFrenet=True).val())
-    return spring.rotate((0, 0, 0), (0, 1, 0), -90).translate((0, -9, -8.1))
+    return spring.rotate((0, 0, 0), (0, 1, 0), -90).translate((0, SPRING_Y, SPRING_Z))

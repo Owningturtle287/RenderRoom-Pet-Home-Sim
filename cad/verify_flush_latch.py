@@ -2,6 +2,7 @@
 from math import cos, radians, sin
 
 import numpy as np
+import cadquery as cq
 
 import flush_latch as f
 import pet_home_42 as cad
@@ -31,6 +32,9 @@ def check_mechanism():
     shifted = bolt.translate((f.CAM_RADIUS * sin(radians(overtravel)), 0, 0))
     assert paddle.rotate(*axis, -overtravel).intersect(shifted).Volume() > .8
     assert f.SPRING_LENGTH - f.STROKE > 8 * .56
+    guide = cq.Solid.makeCylinder(f.SPRING_GUIDE_RADIUS, f.SPRING_STOP - f.SPRING_GUIDE_X,
+                                  (f.SPRING_GUIDE_X, f.SPRING_Y, f.SPRING_Z), (1, 0, 0))
+    assert f.return_spring().translate((f.SPRING_STOP, 0, 0)).intersect(guide).Volume() < .001
     assert f.JAMB_X - f.TIP_X > 12
     assert f.TIP_X + f.STROKE + f.CENTER_X > -cad.VENT_W / 2 - 16.6
     print(f"Paddle cam clears throughout its {f.ANGLE:g}° travel and retracts the bolt {f.STROKE:.2f} mm. "
