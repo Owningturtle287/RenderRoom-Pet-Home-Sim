@@ -26,11 +26,12 @@ export async function loadBuiltIn(modelFolder) {
   const manifest = await response.json();
   const loader = new GLTFLoader();
   const meshes = new Map();
-  const hardware = new Set(manifest.parts.filter(part => part.hardware).map(part => part.key));
+  const assetsByPart = new Map(manifest.parts.map(part => [part.asset || part.key, part]));
   const sharedParts = new Set(manifest.sharedParts);
-  await Promise.all([...new Set(manifest.parts.map(({key}) => key))].map(async (key) => {
-    const meshFolder = sharedParts.has(key) ? new URL('r20/', assets) : folder;
-    const { scene } = await loader.loadAsync(new URL(`${key}.glb`, meshFolder).href);
+  await Promise.all([...assetsByPart].map(async ([asset, part]) => {
+    const shared = manifest.assetFolders?.[asset] || (sharedParts.has(asset) ? 'r20' : null);
+    const meshFolder = shared ? new URL(`${shared}/`, assets) : folder;
+    const { scene } = await loader.loadAsync(new URL(`${asset}.glb`, meshFolder).href);
     scene.rotation.x = Math.PI / 2;
     scene.scale.setScalar(.001);
     scene.updateMatrixWorld(true);
@@ -50,15 +51,15 @@ export async function loadBuiltIn(modelFolder) {
       primitives.push(geometry);
     });
     const merged = mergeGeometries(primitives);
-    if (!merged || !material) throw new Error(`Missing mesh geometry for ${key}.`);
-    material.roughness = hardware.has(key) ? .30 : .52;
-    material.metalness = hardware.has(key) ? .28 : 0;
-    meshes.set(key, new T.Mesh(merged, material));
+    if (!merged || !material) throw new Error(`Missing mesh geometry for ${asset}.`);
+    material.roughness = part.hardware ? .30 : .52;
+    material.metalness = part.hardware ? .28 : 0;
+    meshes.set(asset, new T.Mesh(merged, material));
   }));
   const parts = manifest.parts.map((part) => ({
     ...part, p: vector(part.p).multiplyScalar(.001), spread: vector(part.spread).multiplyScalar(.001),
     approach: vector(part.approach).multiplyScalar(.001),
-    visual: meshes.get(part.key).clone(true),
+    visual: meshes.get(part.asset || part.key).clone(true),
   }));
   const hinges = manifest.hinges && {
     ...manifest.hinges, pivots: manifest.hinges.pivots.map(pivot => vector(pivot).multiplyScalar(.001)),
@@ -537,13 +538,25 @@ export function createScene(host, labels, onPick) {
         const side = part.swingSide;
         const pivot = hinges.pivots[side];
         const opening = state.hingeReady ? state.swing[side] : 0;
-        const angle = T.MathUtils.degToRad(hinges.angle) * opening * (side === 0 ? -1 : 1);
+        const hand = side === 0 ? -1 : 1;
+        const angle = T.MathUtils.degToRad(hinges.angle) * opening * hand;
+        let paddleAngle = 0;
         if (part.sideBolt && state.hingeReady) {
           poseTarget.y -= state.latches[side] * hinges.stroke / 1000;
           poseTarget.z += state.latchLift[side] * hinges.lift / 1000;
         }
+        if (part.flushPart) {
+          const release = state.hingeReady ? state.paddle[side] : 0;
+          const latch = hinges.flush;
+          const lever = T.MathUtils.degToRad(latch.angle) * release;
+          const stroke = Math.sin(lever) * latch.radius;
+          if (part.flushPart === 'paddle') paddleAngle = -lever * hand;
+          if (part.flushPart === 'bolt') poseTarget.y += stroke / 1000;
+          if (part.flushPart === 'safety' && state.hingeReady) poseTarget.z -= state.latches[side] * latch.safetyTravel / 1000;
+          if (part.flushPart === 'spring') node.scale.x = 1 - stroke / latch.springLength;
+        }
         poseTarget.sub(pivot).applyAxisAngle(zUp, angle).add(pivot);
-        turn.setFromAxisAngle(zUp, angle);
+        turn.setFromAxisAngle(zUp, angle + paddleAngle);
         node.quaternion.copy(turn).multiply(rest);
       }
       if (node.visible && !(part.swingSide != null && state.hingeReady)) node.position.lerp(poseTarget, follow);

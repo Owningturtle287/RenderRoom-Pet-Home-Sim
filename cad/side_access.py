@@ -8,6 +8,7 @@ import numpy as np
 
 import door_latches as latch
 import fittings as fit
+import flush_latch
 from mesh_tools import manifold
 
 
@@ -74,9 +75,11 @@ def keeper():
     return housing.cut(tunnel).clean()
 
 
-def wall_fittings(center, board, side):
-    body = keeper()
-    pieces = [body.translate((0, height, 0)) for _, height in BOLT_STATIONS]
+def wall_fittings(center, board, side, flush=False):
+    pieces = []
+    if not flush:
+        body = keeper()
+        pieces.extend(body.translate((0, height, 0)) for _, height in BOLT_STATIONS)
     pieces.extend(wall_knuckle(height + start)
                   for height in HINGE_HEIGHTS for start in (-24.5, 11.5))
     return [hand_shape(piece, side).translate((*center, board)) for piece in pieces]
@@ -99,19 +102,28 @@ def pin():
     return stem.fuse(head, *bands).clean()
 
 
-def door_mesh(width, height, radius, side, mesh_shape):
+def door_mesh(width, height, radius, side, mesh_shape, flush=False):
     leaf = fit.vent_solid(width, height, radius, [], DOOR_THICKNESS).translate((0, 0, -DOOR_THICKNESS))
-    # The sleeve pad joins the perimeter and picks up several lattice struts.
-    pad = latch.eased(latch.prism(101, 37, 7, -6.1, -.35, -141.5), .85)
-    sleeve = bolt_sleeve()
-    pieces = [shape.translate((0, y, 0)) for _, y in BOLT_STATIONS for shape in (pad, sleeve)]
+    if flush:
+        origin = (flush_latch.CENTER_X, 0, 0)
+        pieces = [flush_latch.housing().translate(origin)]
+    else:
+        # The pads tie the sleeves into the perimeter and several lattice struts.
+        pad = latch.eased(latch.prism(101, 37, 7, -6.1, -.35, -141.5), .85)
+        sleeve = bolt_sleeve()
+        pieces = [shape.translate((0, y, 0)) for _, y in BOLT_STATIONS for shape in (pad, sleeve)]
     pieces.extend(moving_knuckle(y) for y in HINGE_HEIGHTS)
-    details = []
-    for part in pieces:
-        points, faces = mesh_shape(part, normalize=False, tolerance=.022, angular=.11)
+
+    def solid(shape):
+        points, faces = mesh_shape(shape, normalize=False, tolerance=.022, angular=.11)
         source = manifold.Mesh64(points, faces.astype(np.uint64))
-        details.append(manifold.Manifold(source.merge(.00012)))
-        assert details[-1].status() == manifold.Error.NoError
+        mesh = manifold.Manifold(source.merge(.00012))
+        assert mesh.status() == manifold.Error.NoError
+        return mesh
+
+    if flush:
+        leaf -= solid(flush_latch.cavity().translate(origin))
+    details = [solid(piece) for piece in pieces]
     leaf = manifold.Manifold.batch_boolean([leaf, *details], manifold.OpType.Add).simplify(.008)
     assert len(leaf.decompose()) == 1
     points, faces = fit.arrays(leaf)

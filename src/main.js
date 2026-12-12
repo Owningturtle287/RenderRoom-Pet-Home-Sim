@@ -2,7 +2,7 @@ import './style.css';
 import './icons.js';
 import { createScene, loadBuiltIn } from './scene.js';
 import { loadImport, modelStore } from './importer.js';
-import { clamp, mix, smooth, latchTravel, steps, hingedSteps, finalStep } from './sequence.js';
+import { clamp, mix, smooth, latchTravel, steps, hingedSteps, flushSteps, finalStep } from './sequence.js';
 import { connectSection } from './section.js';
 
 const el = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ const stage = document.querySelector('.stage');
 const state = {
   mode: 'exploded', amount: 0, timeline: finalStep, speed: 1, selected: '', isolated: '',
   hardware: true, guides: true, manual: new Map(), doorPosition: 0, doorReady: false,
-  latches: [0, 0], latchLift: [0, 0], hingeReady: false, swing: [0, 0],
+  latches: [0, 0], latchLift: [0, 0], hingeReady: false, swing: [0, 0], paddle: [0, 0],
 };
 const reductions = matchMedia('(prefers-reduced-motion: reduce)');
 const localModels = new Map();
@@ -22,6 +22,7 @@ let activeId = 'pp42';
 const builtIns = new Map([
   ['pp42', {name: 'PP42 · Tambour', folder: 'r20'}],
   ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged-r23'}],
+  ['pp42-flush', {name: 'PP42 · Flush latches', folder: 'flush-r24'}],
 ]);
 const loadedBuiltIns = new Map();
 let runtime;
@@ -70,6 +71,7 @@ function updateScene() {
     swingAnimation.fill(null);
     pendingSwing.clear();
     state.swing.fill(0);
+    state.paddle.fill(0);
   }
   runtime.apply(state);
 }
@@ -105,7 +107,8 @@ function quickSequenceTarget() {
 function updateUI() {
   if (!current) return;
   const sequence = state.mode === 'sequence';
-  const buildSteps = current.hinges ? hingedSteps : steps;
+  const flush = Boolean(current.hinges?.flush);
+  const buildSteps = flush ? flushSteps : current.hinges ? hingedSteps : steps;
   const manual = state.mode === 'manual';
   const name = state.selected;
   const part = current.parts.find((item) => item.id === name);
@@ -178,16 +181,17 @@ function updateUI() {
     button.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} latch`;
     const hingeLatch = ui[`hinge-latch-${side}`];
     hingeLatch.disabled = !canSlideLatches(index);
-    hingeLatch.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} bolts`;
+    hingeLatch.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} ${flush ? 'latch' : 'bolts'}`;
     const name = pendingSwing.has(index) ? 'Unlocking' : (swingAnimation[index]?.to ?? state.swing[index]) > .5 ? 'Close' : 'Open';
     for (const hingeButton of [ui[`hinge-${side}`], ui[`quick-hinge-${side}`]]) {
-      hingeButton.disabled = !state.hingeReady || Boolean(animation) || pendingSwing.has(index);
+      hingeButton.disabled = !state.hingeReady || Boolean(animation) || pendingSwing.has(index) ||
+        (flush && Boolean(swingAnimation[index]));
       hingeButton.textContent = `${name} ${side} door`;
     }
     ui[`quick-hinge-${side}`].hidden = !current.hinges;
   }
   ui['quick-latches'].disabled = !canSlideLatches();
-  ui['quick-latches'].textContent = current.hinges
+  ui['quick-latches'].textContent = current.hinges && !flush
     ? (destinations.every(Boolean) ? 'Unlock all bolts' : 'Lock all bolts')
     : (destinations.every(Boolean) ? 'Unlock both latches' : 'Lock both latches');
   ui['quick-sequence'].textContent = quickSequenceTarget() === 0 ? 'Disassemble in order' : 'Assemble in order';
@@ -265,8 +269,10 @@ runtime?.tick((dt, elapsed) => {
   if (latchAnimation) {
     const tween = latchAnimation;
     tween.elapsed += elapsed * state.speed;
-    const progress = clamp(tween.elapsed / .72);
-    const poses = tween.from.map((start, index) => latchTravel(start, tween.lift[index], tween.to[index], progress));
+    const progress = clamp(tween.elapsed / (current.hinges?.flush ? .36 : .72));
+    const poses = tween.from.map((start, index) => current.hinges?.flush
+      ? {position: mix(start, tween.to[index], smooth(progress)), lift: 0}
+      : latchTravel(start, tween.lift[index], tween.to[index], progress));
     state.latches = poses.map(pose => pose.position);
     state.latchLift = poses.map(pose => pose.lift);
     if (progress === 1) {
@@ -279,8 +285,13 @@ runtime?.tick((dt, elapsed) => {
   for (const [side, tween] of swingAnimation.entries()) {
     if (!tween) continue;
     tween.elapsed += elapsed * state.speed;
-    const progress = clamp(tween.elapsed / Math.max(.16, 1.35 * Math.abs(tween.to - tween.from)));
-    state.swing[side] = mix(tween.from, tween.to, smooth(progress));
+    const flush = current.hinges?.flush;
+    const progress = clamp(tween.elapsed / (flush ? 1.85 : Math.max(.16, 1.35 * Math.abs(tween.to - tween.from))));
+    if (flush) {
+      state.paddle[side] = progress < .22 ? smooth(progress / .22) : 1 - smooth((progress - .79) / .21);
+    }
+    const travel = flush ? smooth((progress - .22) / .57) : smooth(progress);
+    state.swing[side] = mix(tween.from, tween.to, travel);
     if (progress === 1) swingAnimation[side] = null;
   }
   updateScene();
@@ -320,6 +331,7 @@ function startSwing(side, target) {
 
 function operateSwing(side) {
   if (!state.hingeReady || animation || pendingSwing.has(side)) return;
+  if (current.hinges?.flush && swingAnimation[side]) return;
   const target = (swingAnimation[side]?.to ?? state.swing[side]) > .5 ? 0 : 1;
   if (target && (state.latches[side] || state.latchLift[side] || latchDestinations()[side])) {
     if (!reductions.matches) pendingSwing.add(side);
@@ -366,7 +378,7 @@ function showModel(model, id) {
   pendingSwing.clear();
   swingAnimation.fill(null);
   Object.assign(state, { mode: 'exploded', amount: 0, timeline: finalStep, selected: '', isolated: '', manual: new Map(),
-    doorPosition: 0, latches: [0, 0], latchLift: [0, 0], swing: [0, 0] });
+    doorPosition: 0, latches: [0, 0], latchLift: [0, 0], swing: [0, 0], paddle: [0, 0] });
   ui.camera.value = 'orbit';
   ui.model.value = id;
   ui['model-title'].textContent = model.title;

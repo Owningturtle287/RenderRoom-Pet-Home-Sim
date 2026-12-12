@@ -472,7 +472,7 @@ def handle_cap_nut():
     return hex_socket(10, 0, 5).fuse(dome).clean().cut(cylinder(0, 0, -1, 6, 9.0))
 
 
-def make_parts(hinged=False):
+def make_parts(hinged=False, flush=False):
     wide_blank, side_blank, roof_blank = profiled_shell_blanks()
     front_center = (WIDTH / 2, WALL_H / 2)
     front = wide_blank.cut(rounded_box(DOOR_W, DOOR_H, DOOR_R, -1, BOARD + 1, front_center))
@@ -524,9 +524,15 @@ def make_parts(hinged=False):
     flank = add_base_tabs(insert_ports(flank, ROOF_SIDE_SCREWS), BASE_SIDE_STATIONS)
     flank = add_integral_l_tabs(flank, L_SIDE_STATIONS)
     if hinged:
-        left, right = (flank.cut(*side_access.hinge_reliefs(side_center, BOARD, side))
-                       .fuse(*side_access.wall_fittings(side_center, BOARD, side)).clean()
-                       for side in ("left", "right"))
+        walls = []
+        for hand in ("left", "right"):
+            cuts = side_access.hinge_reliefs(side_center, BOARD, hand)
+            if flush:
+                mechanism = side_access.flush_latch
+                pocket = mechanism.jamb_pocket().translate((mechanism.CENTER_X, 0, 0))
+                cuts.append(side_access.hand_shape(pocket, hand).translate((*side_center, BOARD)))
+            walls.append(flank.cut(*cuts).fuse(*side_access.wall_fittings(side_center, BOARD, hand, flush)).clean())
+        left, right = walls
     else:
         left_guide = track.guide_left(BOARD)
         right_guide = left_guide.mirror("YZ", (WIDTH / 2, 0, 0))

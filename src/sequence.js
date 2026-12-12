@@ -25,6 +25,11 @@ export const hingedSteps = steps.map((step, index) => {
   ];
   return step;
 });
+export const flushSteps = hingedSteps.map((step, index) => index === 8 ? [
+  'Fit the front grille and flush latches',
+  'Seat the fixed grille with six bolts and inside nuts. Align the rear hinges and insert the pins. Seat the bolt and return spring, connect the paddle with its pivot pin, and fit the safety slider.',
+  'Remove the front grille, latch hardware, and side doors',
+] : step);
 export const mix = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
 

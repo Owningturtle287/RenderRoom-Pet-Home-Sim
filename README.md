@@ -1,6 +1,14 @@
 # <img src="public/icon-192.png" width="32" alt=""> RenderRoom Pet Home Sim
 
-A touch-friendly workbench for the full-size PP42 pet home. Select **PP42 · Tambour** for the R20 assembly or **PP42 · Hinged sides** for the side-access configuration. Both use the same roof, carrying handle, base, feet, and shell joinery.
+A touch-friendly workbench for the full-size PP42 pet home. Choose **PP42 · Tambour**, **PP42 · Hinged sides**, or **PP42 · Flush latches** from the header. All three use the same roof, carrying handle, base, feet, and shell joinery.
+
+## Flush latches
+
+- R24 uses one recessed paddle per side door. The paddle, bezel, and separate safety slider sit below the door face at rest. The fixed front grille and 100° rear hinges follow the Hinged sides assembly.
+- The paddle cam retracts the spring-loaded bolt 15.4 mm. With the door closed, releasing the paddle seats the bolt 12.3 mm into a blind jamb pocket behind the exterior skin.
+- The 8 mm safety slider blocks paddle lift when engaged. Use **Side doors** to move each safety independently. The open command releases the safety first. Closing holds the paddle through the swing, then releases it to seat the bolt.
+
+Run `PYTHONPATH=cad python cad/verify_flush_latch.py` with the workflow's Python dependencies to verify the cam, safety gate, bolt capture, and door sweep.
 
 ## Hinged sides
 

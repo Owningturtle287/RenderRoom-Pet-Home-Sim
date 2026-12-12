@@ -12,6 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cad"))
 import pet_home_42 as cad
 import fittings as fit
+import flush_latch as paddle
 import side_access as side
 from door_mesh import animation_mesh, hinge_stations, shape_mesh
 from door_latches import DROP, STROKE, THUMB_FACE
@@ -20,6 +21,7 @@ from door_system import BACK_LEDGE_PROJECTION, DOOR_WIDTH, travel_spec
 
 REVISION = "R20"
 HINGED_REVISION = "R23"
+FLUSH_REVISION = "R24"
 ISO_7380 = "https://www.aspenfasteners.com/content/pdf/Metric_ISO_7380_spec.pdf"
 ISO_10642 = "https://eshop.boellhoff.de/out/media/pdf/ISO_10642_Stahl_10.9___en.pdf"
 ISO_7089 = "https://www.fasten.it/en/norms/norm/din_en_iso_7089"
@@ -189,10 +191,12 @@ def build(destination):
     print(f"{REVISION}: 36 fabricated components, 138 hardware pieces, {len(parts) + 1} shared meshes")
 
 
-def build_hinged(destination):
-    destination = destination / f"hinged-{HINGED_REVISION.lower()}"
+def build_hinged(destination, flush=False):
+    hinged_folder = f"hinged-{HINGED_REVISION.lower()}"
+    revision = FLUSH_REVISION if flush else HINGED_REVISION
+    destination = destination / (f"flush-{revision.lower()}" if flush else hinged_folder)
     destination.mkdir(parents=True, exist_ok=True)
-    parts = cad.make_parts(hinged=True)
+    parts = cad.make_parts(hinged=True, flush=flush)
     by_key = {part.number: part for part in parts}
     replaced = {"P25", "P26", "P27", "P30", "P31"}
     records = [component_record(item) for item in cad.assemble(parts, locked=False)
@@ -203,7 +207,7 @@ def build_hinged(destination):
             "P03": "Left panel with hinge mounts and keeper", "P04": "Right panel with hinge mounts and keeper",
         }[record["key"]]
         record.pop("spec", None)
-    for part in parts[:4]:
+    for part in (parts[2:4] if flush else parts[:4]):
         assert part.shape.isValid() and len(part.shape.Solids()) == 1
         cq.Assembly(part.shape, name=part.number, color=cq.Color(part.color)).export(
             str(destination / f"{part.number}.glb"), "GLB", tolerance=.04, angularTolerance=.14)
@@ -218,8 +222,9 @@ def build_hinged(destination):
     seat = cad.BOARD - cad.VENT_REBATE_DEPTH
     front_grille = cad.Part("P32", "Fixed_Front_Grille", None, cad.SCREEN)
     fasteners = side.front_fasteners(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R)
-    export_indexed(destination / "P32.glb", *fit.arrays(
-        fit.vent_solid(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R, fasteners)))
+    if not flush:
+        export_indexed(destination / "P32.glb", *fit.arrays(
+            fit.vent_solid(cad.DOOR_W, cad.DOOR_H, cad.DOOR_R, fasteners)))
     add(front_grille, front_frame * cad.placement((*panel_center, seat)), "",
         "Fixed front diamond-mesh grille", "Front grille", (0, -175, 0), (7.02, 7.29),
         spec="34 × 23 in clear opening · six matched P26 bolts and P27 inside nuts")
@@ -234,8 +239,23 @@ def build_hinged(destination):
                 routeAxis=normal, spec="Matched printable coarse thread · Ø6.16 × 1.50 mm")
 
     hinge_pin = cad.Part("P35", "Side_Hinge_Pin", side.pin(), cad.METAL)
-    cq.Assembly(hinge_pin.shape, name="P35", color=cq.Color(hinge_pin.color)).export(
-        str(destination / "P35.glb"), "GLB", tolerance=.025, angularTolerance=.12)
+    if not flush:
+        cq.Assembly(hinge_pin.shape, name="P35", color=cq.Color(hinge_pin.color)).export(
+            str(destination / "P35.glb"), "GLB", tolerance=.025, angularTolerance=.12)
+    flush_parts = []
+    if flush:
+        flush_parts = [
+            (cad.Part("P36", "Paddle", paddle.paddle().translate((0, 0, -paddle.PIVOT_Z)), "#8E9EA2"),
+             "paddle", (0, 0, paddle.PIVOT_Z), (7.64, 7.76), "Flush paddle · 54° cam travel"),
+            (cad.Part("P37", "Spring_Bolt", paddle.bolt(), cad.METAL),
+             "bolt", (0, 0, 0), (7.51, 7.64), "Side-entry bolt · 12.3 mm nominal engagement"),
+            (cad.Part("P38", "Safety_Slider", paddle.lock_slider(), cad.HANDLE),
+             "safety", (0, paddle.SAFETY_TRAVEL, 0), (7.88, 7.99), "8 mm safety slide · blocks the paddle when locked"),
+            (cad.Part("P39", "Paddle_Pin", paddle.pivot_pin(), cad.METAL),
+             "pin", (0, 0, 0), (7.76, 7.88), "Ø3.5 mm paddle pivot pin"),
+            (cad.Part("P40", "Return_Spring", paddle.return_spring(), cad.METAL),
+             "spring", (paddle.SPRING_STOP, 0, 0), (7.43, 7.51), "Compression spring · returns the bolt and paddle"),
+        ]
     pivots = []
     center = (cad.SIDE_D / 2, cad.WALL_H / 2)
     for index, (hand, frame) in enumerate((("left", left_frame), ("right", right_frame))):
@@ -243,7 +263,7 @@ def build_hinged(destination):
         pivot_frame = frame * cad.placement((*center, cad.BOARD))
         door = cad.Part(f"P{33+index}", f"{hand.title()}_Hinged_Door", None, cad.SCREEN)
         export_indexed(destination / f"{door.number}.glb", *side.door_mesh(
-            cad.VENT_W, cad.VENT_H, cad.VENT_R, hand, cad.mesh_shape))
+            cad.VENT_W, cad.VENT_H, cad.VENT_R, hand, cad.mesh_shape, flush=flush))
         add(door, pivot_frame, "", f"{hand.title()} hinged mesh door", "Side doors",
             (direction*200, 0, 0), (7.03, 7.30), swingSide=index,
             spec="Flush 6.4 mm diamond grille · recessed rear hinges · 100° outward swing")
@@ -254,7 +274,16 @@ def build_hinged(destination):
             add(hinge_pin, cad.placement(world), f"_{hand}_{number}",
                 f"{hand.title()} {'lower' if number == 1 else 'upper'} hinge pin", "Side door fittings",
                 (0, 0, 106), (7.32, 7.53), spec="Ø4.9 mm serviceable pin · retaining rings at the lower knuckle")
-        for station, height in side.BOLT_STATIONS:
+        if flush:
+            for part, motion, (x, y, z), window, spec in flush_parts:
+                asset = part.number + "-" + hand
+                cq.Assembly(side.hand_shape(part.shape, hand), name=asset, color=cq.Color(part.color)).export(
+                    str(destination / f"{asset}.glb"), "GLB", tolerance=.025, angularTolerance=.12)
+                frame = pivot_frame * cad.placement((direction * (paddle.CENTER_X + x), y, z))
+                approach = (0, 0, 100) if motion == "pin" else (direction*110, 0, 0)
+                add(part, frame, "_" + hand, f"{hand.title()} {part.title.replace('_', ' ').lower()}",
+                    "Flush latches", approach, window, asset=asset, swingSide=index, flushPart=motion, spec=spec)
+        for station, height in (() if flush else side.BOLT_STATIONS):
             bolt_frame = pivot_frame * cad.placement(
                 (direction * side.BOLT_CENTER, height - DROP, side.BOLT_Z), (direction, 0, 0))
             for key, name, approach, window in [
@@ -265,14 +294,19 @@ def build_hinged(destination):
                     "Side door fittings", approach, window, swingSide=index, sideBolt=True,
                     spec="Lift 3.175 mm, slide 52 mm, and drop into the retaining slot")
     assert len({row["id"] for row in records}) == len(records)
-    shared = sorted({r["key"] for r in records} - {"P01", "P02", "P03", "P04", "P32", "P33", "P34", "P35"})
+    local = {"P01", "P02", "P03", "P04", "P32", "P33", "P34", "P35"} | {part.number for part, *_ in flush_parts}
+    shared = sorted({r["key"] for r in records} - local)
     width = cad.WIDTH + 2 * max(side.HINGE_Z + side.HINGE_DIAMETER / 2,
                                side.KEEPER_PROJECTION, THUMB_FACE + side.BOLT_Z)
-    manifest = dict(revision=HINGED_REVISION, size=[width, cad.DEPTH, cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13],
-                    parts=records, sharedParts=shared, title="Pet home · Hinged sides",
+    manifest = dict(revision=revision, size=[width, cad.DEPTH, cad.ROOF_Z + cad.FLANGE_T - cad.ROOF_POCKET_DEPTH + 1.13],
+                    parts=records, sharedParts=shared, title="Pet home · Flush latches" if flush else "Pet home · Hinged sides",
                     hinges=dict(pivots=pivots, angle=side.HINGE_SWING, stroke=STROKE, lift=DROP))
+    if flush:
+        manifest["assetFolders"] = {key: hinged_folder for key in ("P01", "P02", "P32", "P35")}
+        manifest["hinges"]["flush"] = dict(angle=paddle.ANGLE, radius=paddle.CAM_RADIUS,
+                                          safetyTravel=paddle.SAFETY_TRAVEL, springLength=paddle.SPRING_LENGTH)
     (destination / "assembly.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"Hinged sides: {len(records)} instances, six front fasteners and two rear-hinged doors")
+    print(f"{revision}: {len(records)} instances, six front fasteners and two rear-hinged doors")
 
 
 def export_indexed(path, vertices, faces):
@@ -314,9 +348,11 @@ def export_indexed(path, vertices, faces):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--only", choices=("tambour", "hinged"))
+    parser.add_argument("--only", choices=("tambour", "hinged", "flush"))
     args = parser.parse_args()
-    if args.only != "hinged":
+    if args.only in (None, "tambour"):
         build(args.destination)
-    if args.only != "tambour":
+    if args.only in (None, "hinged"):
         build_hinged(args.destination)
+    if args.only in (None, "flush"):
+        build_hinged(args.destination, flush=True)
