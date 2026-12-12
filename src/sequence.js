@@ -20,7 +20,7 @@ export const hingedSteps = steps.map((step, index) => {
   ];
   if (index === 8) return [
     'Fit the front grille and side doors',
-    'Seat the fixed grille with six matched bolts and inside nuts. Align both rear hinges on each side, insert their pins from above, and seat each sliding blade and thumb tab.',
+    'Seat the fixed grille with six matched bolts and inside nuts. Align both rear hinges on each side and insert their pins from above. Fit both sliding blades and thumb tabs on each door.',
     'Remove the front grille and side doors',
   ];
   return step;

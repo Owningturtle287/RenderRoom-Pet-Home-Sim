@@ -5,9 +5,9 @@ A touch-friendly workbench for the full-size PP42 pet home. Select **PP42 · Tam
 ## Hinged sides
 
 - The fixed diamond-mesh grille seats over the original 34 × 23 in front opening. Six P26 plastic bolts and P27 inside nuts use the same custom coarse thread as the tambour model's side vents.
-- Each side grille sits flush in a 7.2 mm rebate and swings outward up to 100° on two rear hinges. The hinge barrels project 9 mm past the panel, and recessed pockets clear the moving hinge links. The wall frames incorporate the hinge mounts and the bolt keepers.
-- Each bolt uses lift, slide, and drop action. Lift the thumb tab 3.175 mm, slide it 52 mm, and let it drop into the end catch. The blade engages its 10.7 mm-high keeper by 25.5 mm when locked. The simulator retracts a locked bolt before opening its side door.
-- Use **Side doors** to operate each door and its latch independently. Fullscreen **Quick actions** also opens or closes either door. **Assembly order** shows the steps for the selected configuration.
+- Each side grille sits flush in a 7.2 mm rebate and swings outward up to 100° on two rear hinges. The hinge barrels project 11.2 mm, with 1 mm clearance between each pin head and the panel face. Recessed pockets clear the moving hinge links.
+- Each door has an upper and lower bolt. Lift each tab 3.175 mm, slide it 52 mm, and let it drop into its end catch. Each blade enters the longer keeper by 39 mm when locked. The simulator operates both bolts on a door as a pair and retracts them before opening.
+- Use **Side doors** to operate each door independently. Fullscreen **Quick actions** opens or closes either door and can lock all four bolts when the doors are closed. **Assembly order** shows the steps for the selected configuration.
 
 Run `PYTHONPATH=cad python cad/verify_side_access.py` with the workflow's Python dependencies to check the front hardware pattern, latch travel and door sweep.
 

@@ -12,20 +12,24 @@ from mesh_tools import manifold
 
 
 HINGE_X = 214.5
-HINGE_Z = 3.2
+HINGE_Z = 5.4
 HINGE_DIAMETER = 11.6
 HINGE_HEIGHTS = (-146.0, 146.0)
 HINGE_SWING = 100
 PIN_D, BORE_D = 4.9, 5.5
+PIN_HEAD_RADIUS, PIN_HEAD_HEIGHT = 4.4, 2.7
+PIN_SEAT = 24.5
 DOOR_THICKNESS = 6.4
 SEAT_DEPTH = 7.2
 SEAT_CLEARANCE = .90
 SEAT_BORDER = fit.VENT_LEDGE - fit.INSERT_CLEARANCE + SEAT_CLEARANCE
 BOLT_CENTER = -108.0
+BOLT_STATIONS = (("lower", -192.0), ("upper", 192.0))
 BOLT_Z = -14.3
 KEEPER_PROJECTION = 25.0 + BOLT_Z
-KEEPER_MOUTH = -213.5
-KEEPER_STOP = -244.0
+KEEPER_MOUTH = -200.0
+KEEPER_STOP = -250.0
+KEEPER_BACK = -257.0
 
 
 def front_fasteners(width, height, radius):
@@ -59,7 +63,7 @@ def wall_knuckle(y):
 
 
 def keeper():
-    length = KEEPER_MOUTH - (-251.0)
+    length = KEEPER_MOUTH - KEEPER_BACK
     housing = latch.eased(latch.prism(length, 26, 4.0, -1.0, KEEPER_PROJECTION, KEEPER_MOUTH - length / 2), 1.1)
     # Leave a blind stop and enough height for the bolt to lift out of its catch.
     tunnel = cq.Solid.makeBox(KEEPER_MOUTH - KEEPER_STOP + 3, latch.BOLT_HEIGHT + latch.DROP + 1.1,
@@ -71,8 +75,10 @@ def keeper():
 
 
 def wall_fittings(center, board, side):
-    pieces = [keeper(), *(wall_knuckle(height + start)
-                          for height in HINGE_HEIGHTS for start in (-24.5, 11.5))]
+    body = keeper()
+    pieces = [body.translate((0, height, 0)) for _, height in BOLT_STATIONS]
+    pieces.extend(wall_knuckle(height + start)
+                  for height in HINGE_HEIGHTS for start in (-24.5, 11.5))
     return [hand_shape(piece, side).translate((*center, board)) for piece in pieces]
 
 
@@ -86,8 +92,8 @@ def bolt_sleeve():
 
 
 def pin():
-    stem = cq.Solid.makeCylinder(PIN_D / 2, 50, (0, 0, -50))
-    head = cq.Solid.makeCylinder(4.4, 2.7, (0, 0, -.30))
+    stem = cq.Solid.makeCylinder(PIN_D / 2, 50.5, (0, 0, -50))
+    head = cq.Solid.makeCylinder(PIN_HEAD_RADIUS, PIN_HEAD_HEIGHT)
     # Two shallow rings keep the pin in its lower knuckle while allowing service.
     bands = [cq.Solid.makeCone(PIN_D / 2, 2.82, 1.3, (0, 0, z)) for z in (-47.8, -45.8)]
     return stem.fuse(head, *bands).clean()
@@ -97,7 +103,9 @@ def door_mesh(width, height, radius, side, mesh_shape):
     leaf = fit.vent_solid(width, height, radius, [], DOOR_THICKNESS).translate((0, 0, -DOOR_THICKNESS))
     # The sleeve pad joins the perimeter and picks up several lattice struts.
     pad = latch.eased(latch.prism(101, 37, 7, -6.1, -.35, -141.5), .85)
-    pieces = [pad, bolt_sleeve(), *(moving_knuckle(y) for y in HINGE_HEIGHTS)]
+    sleeve = bolt_sleeve()
+    pieces = [shape.translate((0, y, 0)) for _, y in BOLT_STATIONS for shape in (pad, sleeve)]
+    pieces.extend(moving_knuckle(y) for y in HINGE_HEIGHTS)
     details = []
     for part in pieces:
         points, faces = mesh_shape(part, normalize=False, tolerance=.022, angular=.11)

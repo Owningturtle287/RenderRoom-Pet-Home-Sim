@@ -21,7 +21,7 @@ let current = null;
 let activeId = 'pp42';
 const builtIns = new Map([
   ['pp42', {name: 'PP42 · Tambour', folder: 'r20'}],
-  ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged-r22'}],
+  ['pp42-hinged', {name: 'PP42 · Hinged sides', folder: 'hinged-r23'}],
 ]);
 const loadedBuiltIns = new Map();
 let runtime;
@@ -178,7 +178,7 @@ function updateUI() {
     button.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} latch`;
     const hingeLatch = ui[`hinge-latch-${side}`];
     hingeLatch.disabled = !canSlideLatches(index);
-    hingeLatch.textContent = button.textContent;
+    hingeLatch.textContent = `${destinations[index] ? 'Unlock' : 'Lock'} ${side} bolts`;
     const name = pendingSwing.has(index) ? 'Unlocking' : (swingAnimation[index]?.to ?? state.swing[index]) > .5 ? 'Close' : 'Open';
     for (const hingeButton of [ui[`hinge-${side}`], ui[`quick-hinge-${side}`]]) {
       hingeButton.disabled = !state.hingeReady || Boolean(animation) || pendingSwing.has(index);
@@ -187,7 +187,9 @@ function updateUI() {
     ui[`quick-hinge-${side}`].hidden = !current.hinges;
   }
   ui['quick-latches'].disabled = !canSlideLatches();
-  ui['quick-latches'].textContent = destinations.every(Boolean) ? 'Unlock both latches' : 'Lock both latches';
+  ui['quick-latches'].textContent = current.hinges
+    ? (destinations.every(Boolean) ? 'Unlock all bolts' : 'Lock all bolts')
+    : (destinations.every(Boolean) ? 'Unlock both latches' : 'Lock both latches');
   ui['quick-sequence'].textContent = quickSequenceTarget() === 0 ? 'Disassemble in order' : 'Assemble in order';
 }
 

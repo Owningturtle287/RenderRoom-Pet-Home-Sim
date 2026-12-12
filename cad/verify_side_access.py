@@ -48,14 +48,22 @@ def verify_swing(right_wall, left_wall):
     assert 0 < side.SEAT_DEPTH - side.DOOR_THICKNESS < 1.0
     hinge = points[(points[:, 0] > 197) & (np.abs(points[:, 1]) > 100)]
     assert np.isclose(hinge[:, 2].max(), side.HINGE_Z + side.HINGE_DIAMETER / 2, atol=.04)
-    assert hinge[:, 2].max() <= 9.05
-    blade = latch.bolt().translate((side.BOLT_CENTER, -latch.DROP, side.BOLT_Z))
-    thumb = latch.thumb().translate((side.BOLT_CENTER, -latch.DROP, side.BOLT_Z))
-    moving = manifold.Manifold.batch_boolean([volume_mesh(points, faces), volume(blade), volume(thumb)],
-                                              manifold.OpType.Add)
+    fittings = [volume(part.translate((side.BOLT_CENTER, y - latch.DROP, side.BOLT_Z)))
+                for _, y in side.BOLT_STATIONS for part in (latch.bolt(), latch.thumb())]
+    moving = manifold.Manifold.batch_boolean([volume_mesh(points, faces), *fittings], manifold.OpType.Add)
     datum = (-cad.SIDE_D / 2, -cad.WALL_H / 2, -cad.BOARD)
-    walls = [(hand, volume(side.hand_shape(panel.shape.translate(datum), hand)))
+    walls = [(hand, side.hand_shape(panel.shape.translate(datum), hand))
              for hand, panel in (("right", right_wall), ("left", left_wall))]
+    heads = [side.barrel(2 * side.PIN_HEAD_RADIUS, y + side.PIN_SEAT, side.PIN_HEAD_HEIGHT)
+             for y in side.HINGE_HEIGHTS]
+    clearance = side.HINGE_Z - side.PIN_HEAD_RADIUS
+    assert clearance >= .95
+    for head in heads:
+        for hand, wall in walls:
+            assert head.intersect(wall).Volume() < .001, hand
+    head_meshes = [volume(head) for head in heads]
+    obstacles = [(hand, manifold.Manifold.batch_boolean([volume(wall), *head_meshes], manifold.OpType.Add))
+                 for hand, wall in walls]
     # Check the initial departure more closely while the grille is in the rebate.
     angles = [*np.linspace(0, 5, 21, endpoint=False), *range(5, side.HINGE_SWING + 1)]
     for degrees in angles:
@@ -64,10 +72,11 @@ def verify_swing(right_wall, left_wall):
         rotated = moving.transform(((c, 0, s, side.HINGE_X * (1 - c) - side.HINGE_Z * s),
                                     (0, 1, 0, 0),
                                     (-s, 0, c, side.HINGE_Z * (1 - c) + side.HINGE_X * s)))
-        for hand, wall in walls:
+        for hand, wall in obstacles:
             collision = rotated ^ wall
             assert collision.is_empty() or collision.volume() < .005, (hand, degrees, collision.volume())
     print(f"Grille face flush, hinge projection {hinge[:, 2].max():.2f} mm. "
+          f"Each pin head clears the wall by {clearance:.2f} mm. "
           f"Both seated walls checked at {len(angles)} positions through {side.HINGE_SWING}°.")
 
 
@@ -85,7 +94,7 @@ def verify_latch():
     locked = latch.thumb().translate((side.BOLT_CENTER-latch.STROKE+3, -latch.DROP, side.BOLT_Z))
     assert locked.intersect(housing).Volume() > 3
     reach = side.BOLT_CENTER - latch.STROKE - latch.NOSE_REACH
-    assert 18 < side.KEEPER_MOUTH-reach < 30 and reach-side.KEEPER_STOP >= 4
+    assert side.KEEPER_MOUTH-reach >= 38 and reach-side.KEEPER_STOP >= 4
     print(f"Dropped tab blocks retraction. Blade enters keeper {side.KEEPER_MOUTH-reach:.1f} mm and clears the blind end.")
 
 
